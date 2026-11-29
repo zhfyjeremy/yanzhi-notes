@@ -81,6 +81,13 @@ export function useSingleFile() {
     selfWriteUntil.current = Date.now() + SELF_WRITE_QUIET_MS;
   };
 
+  /** 另存为改写资源引用后,编辑器节点里仍是旧引用:所有出口按映射换算成磁盘上的写法 */
+  const srcMapRef = useRef(new Map<string, string>());
+  const applySrcMap = useCallback(
+    (md: string) => (srcMapRef.current.size ? rewriteSingleAssetTargets(md, srcMapRef.current) : md),
+    [],
+  );
+
   const refreshRecent = useCallback(async () => {
     try {
       setRecentFiles(await kbBackend.getRecentFiles());
@@ -146,6 +153,18 @@ export function useSingleFile() {
   }, [openFile]);
 
   const onMarkdownChange = useCallback((content: string) => {
+    // 与已保存版一致(经资源映射换算,口径同磁盘)= 没有实质修改:不标脏;
+    // 若之前是脏的(改了又改回去)则恢复干净,关闭/切换不再询问。
+    // 也是装载期插件规范化回灌(尾部空段落等)的第二道防线。
+    if (applySrcMap(content) === savedMdRef.current) {
+      if (dirtyRef.current != null) {
+        dirtyRef.current = null;
+        setSaveState("saved");
+        setIsDirty(false);
+      }
+      window.clearTimeout(draftTimer.current);
+      return;
+    }
     dirtyRef.current = content;
     setSaveState("dirty");
     setIsDirty(true);
@@ -158,14 +177,8 @@ export function useSingleFile() {
       const path = pathRef.current;
       void kbBackend.saveSingleDraft(path, content).catch(() => undefined);
     }, DRAFT_SAVE_MS);
-  }, []);
+  }, [applySrcMap]);
 
-  /** 另存为改写资源引用后,编辑器节点里仍是旧引用:所有出口按映射换算成磁盘上的写法 */
-  const srcMapRef = useRef(new Map<string, string>());
-  const applySrcMap = useCallback(
-    (md: string) => (srcMapRef.current.size ? rewriteSingleAssetTargets(md, srcMapRef.current) : md),
-    [],
-  );
   const getMarkdownNow = useCallback(
     () => applySrcMap(dirtyRef.current ?? savedMdRef.current),
     [applySrcMap],

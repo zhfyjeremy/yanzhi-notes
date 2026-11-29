@@ -649,7 +649,11 @@ export function YanzhiEditor({
         return true;
       },
     },
-    onUpdate: ({ editor }) => {
+    onUpdate: ({ editor, transaction }) => {
+      // 主事务没改 doc(focus/blur/选区等元事务)却被插件 appendTransaction 修正
+      // (StarterKit TrailingNode 在首次 focus 时补尾部空段落)→ 不是用户编辑,不回灌。
+      // 否则打开文档即被标「未保存」(单文件模式显式保存,脏态会一直挂着)。
+      if (!transaction.docChanged) return;
       window.clearTimeout(timerRef.current);
       timerRef.current = window.setTimeout(() => {
         onChangeRef.current?.(docToMarkdown(editor.state.doc));
