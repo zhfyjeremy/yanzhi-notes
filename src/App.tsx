@@ -28,7 +28,7 @@ import { SettingsDialog } from "./kb/SettingsDialog";
 import { TemplatePicker } from "./kb/TemplatePicker";
 import { TemplateManager } from "./kb/TemplateManager";
 import { templateToContent, uniqueTemplateName } from "./kb/templates";
-import { compressImageFile, isImageFile } from "./kb/image-compress";
+import { compressImageFile, isImageFile, isImagePath } from "./kb/image-compress";
 import { useSettings } from "./settings";
 import type { CodeThemeId, DocxCodeThemeMode } from "./settings";
 import { useAiSession } from "./ai/useAiSession";
@@ -2387,12 +2387,11 @@ function App() {
     [kb.openAttachment, showToast],
   );
 
-  /* ---- 窗口级拖拽兜底(WebKit 行为对齐) ----
-   * 1) 外部文件拖进窗口,WebKit 默认动作是「打开文件」= 整窗导航把应用盖掉,必须拦;
-   * 2) WKWebView 的 drop 事件 target 不可靠(真机实录:文件到了 window,PM 的编辑器
-   *    监听却收不到,事件不属于 .yz-editor-doc)——图片落点用滚动区**坐标**判定,
-   *    不依赖 e.target;命中即插入(插入语义 = 当前光标处,与 PM 路径一致)。
-   *    PM 自己接住的 drop 会 stopPropagation,不会走到这里重复插入 */
+  /* ---- 窗口级拖拽兜底(浏览器模式 + 防导航) ----
+   * Tauri 下 OS 文件拖入由原生 drag-drop 事件接管(见下方监听),HTML5 事件不再携带
+   * 文件;本 guard 保留:1) 浏览器模式拖拽;2) 防止 WebKit 把外部文件当导航盖掉应用。
+   * 图片落点用滚动区**坐标**判定,不依赖 e.target;PM 自己接住的 drop 会
+   * stopPropagation,不会走到这里重复插入 */
   useEffect(() => {
     const guard = (e: DragEvent) => {
       const dt = e.dataTransfer;
@@ -2413,15 +2412,8 @@ function App() {
         const path = (md as File & { path?: string }).path;
         if (path) {
           requestSingleAction({ kind: "open-path", path });
-        } else if (isTauriEnv()) {
-          // WKWebView/WebView2 沙盒不给拖入文件的绝对路径:
-          // 读出文本交 Rust 落缓存文件,再按路径走单文件打开。
-          void md
-            .text()
-            .then((text) => kbBackend.importDroppedMarkdown(md.name, text))
-            .then((imported) => requestSingleAction({ kind: "open-path", path: imported }))
-            .catch(() => showToast("无法读取拖入的 Markdown 文件"));
-        } else {
+        } else if (!isTauriEnv()) {
+          // 浏览器模式无绝对路径;Tauri 下 OS 文件拖入由原生 drag-drop 事件接管(带真实路径)
           showToast("无法获取拖入文件的原始路径,请使用「打开 Markdown 文件」");
         }
         return;
@@ -2441,6 +2433,57 @@ function App() {
     return () => {
       window.removeEventListener("dragover", guard);
       window.removeEventListener("drop", guard);
+    };
+  }, [scrollEl, onImageFiles, onSingleImageFiles, requestSingleAction, single.active, showToast]);
+
+  /* ---- 原生拖拽(dragDropEnabled: true)----
+   * Tauri 原生层拦截 OS 文件拖入并直接给绝对路径:md 按真实路径打开单文件(不再落
+   * 缓存副本,原文件可实时编辑保存);图片经 asset 协议转回 File,复用既有插入链路
+   * (压缩/命名/assets 确认逻辑不变)。position 为物理像素,换算逻辑像素后与 HTML5
+   * guard 的落点判定保持一致。 */
+  useEffect(() => {
+    if (!isTauriEnv()) return;
+    let disposed = false;
+    let unlisten: (() => void) | null = null;
+    const imgToFile = async (p: string): Promise<File> => {
+      const { convertFileSrc } = await import("@tauri-apps/api/core");
+      const blob = await (await fetch(convertFileSrc(p))).blob();
+      return new File([blob], p.split(/[\\/]/).pop() ?? "image", { type: blob.type });
+    };
+    void import("@tauri-apps/api/webview")
+      .then(({ getCurrentWebview }) =>
+        getCurrentWebview().onDragDropEvent((event) => {
+          const p = event.payload;
+          if (p.type !== "drop") return;
+          const paths = p.paths ?? [];
+          const md = paths.find((f) => /\.(md|markdown)$/i.test(f));
+          if (md) {
+            requestSingleAction({ kind: "open-path", path: md });
+            return;
+          }
+          const imgs = paths.filter(isImagePath);
+          if (!imgs.length) return;
+          const scale = window.devicePixelRatio || 1;
+          const x = p.position.x / scale;
+          const y = p.position.y / scale;
+          const r = scrollEl?.getBoundingClientRect();
+          const hit = !!r && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+          // 坐标异常(0,0)也放行:与 HTML5 guard 同口径
+          if (hit || (p.position.x === 0 && p.position.y === 0)) {
+            void Promise.all(imgs.map(imgToFile))
+              .then((files) => (single.active ? onSingleImageFiles(files) : onImageFiles(files)))
+              .catch(() => showToast("无法读取拖入的图片"));
+          }
+        }),
+      )
+      .then((fn) => {
+        if (disposed) fn();
+        else unlisten = fn;
+      })
+      .catch(() => undefined);
+    return () => {
+      disposed = true;
+      unlisten?.();
     };
   }, [scrollEl, onImageFiles, onSingleImageFiles, requestSingleAction, single.active, showToast]);
 

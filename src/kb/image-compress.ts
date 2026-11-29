@@ -18,6 +18,11 @@ export function isImageFile(f: File): boolean {
   return f.type.startsWith("image/") || (!f.type && IMAGE_EXT.test(f.name));
 }
 
+/** 原生拖拽事件的绝对路径版判别(无 File 对象,只有路径) */
+export function isImagePath(p: string): boolean {
+  return IMAGE_EXT.test(p);
+}
+
 /** 能否再编码:位图格式才压;SVG/GIF 原样过 */
 export function isCompressible(file: File): boolean {
   return COMPRESSIBLE.has(file.type);

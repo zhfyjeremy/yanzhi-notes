@@ -348,6 +348,9 @@
   --font-mono:
     ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas,
     "Liberation Mono", monospace;
+  --font-serif:
+    "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC",
+    "SimSun", serif;
 }
 
 html,
@@ -381,6 +384,36 @@ body {
 
 .app-shell {
   background-size: auto, auto;
+}
+
+/* 欢迎页「砚沿」:双环出血挂在右上角,极低对比,只给台面一个视觉锚点 */
+.welcome-stage {
+  position: relative;
+  overflow: hidden;
+}
+
+.welcome-stage::before {
+  content: "";
+  position: absolute;
+  top: -13rem;
+  right: -15rem;
+  width: 30rem;
+  height: 30rem;
+  border-radius: 9999px;
+  border: 1px solid color-mix(in oklab, var(--foreground) 5%, transparent);
+  pointer-events: none;
+}
+
+.welcome-stage::after {
+  content: "";
+  position: absolute;
+  top: -10rem;
+  right: -12rem;
+  width: 22rem;
+  height: 22rem;
+  border-radius: 9999px;
+  border: 1px solid color-mix(in oklab, var(--primary) 7%, transparent);
+  pointer-events: none;
 }
 
 /*

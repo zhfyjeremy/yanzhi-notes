@@ -107,24 +107,33 @@ export function WelcomePage({
   return (
     <main className="bg-workspace text-foreground flex h-screen flex-col items-center justify-start overflow-y-auto p-6 sm:p-8">
       <div className="welcome-shell my-auto w-full max-w-5xl">
-        <div className="border-border-subtle bg-editor mx-auto rounded-2xl border p-5 shadow-[0_18px_50px_-24px_color-mix(in_oklab,var(--foreground)_28%,transparent)] sm:p-8">
+        {/* 主卡:第一版布局;线条收紧——边框更淡,hover 才显主色 */}
+        <div className="border-border-subtle bg-editor mx-auto rounded-2xl border p-5 shadow-[0_18px_50px_-28px_color-mix(in_oklab,var(--foreground)_22%,transparent)] sm:p-8">
           <section className="welcome-rise flex min-w-0 flex-col">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex min-w-0 items-center gap-3.5">
-              <img
-                src={appIcon}
-                alt=""
-                aria-hidden="true"
-                className="welcome-icon size-16 shrink-0 rounded-2xl shadow-sm"
-                width={64}
-                height={64}
-              />
+                <img
+                  src={appIcon}
+                  alt=""
+                  aria-hidden="true"
+                  className="welcome-icon size-16 shrink-0 rounded-2xl shadow-sm"
+                  width={64}
+                  height={64}
+                />
                 <div className="min-w-0">
-                  <h1 className="text-[1.65rem] leading-tight font-semibold tracking-[-0.025em]">砚知</h1>
-                  <p className="text-muted-foreground mt-1 text-xs">一方砚,存所知</p>
+                  <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                    <h1 className="font-serif text-[1.65rem] leading-tight font-semibold tracking-[-0.025em]">
+                      砚知
+                    </h1>
+                    <span className="text-muted-foreground text-xs">一方砚,存所知</span>
+                  </div>
                 </div>
               </div>
-              <span className="border-border-subtle bg-raised/50 text-muted-foreground rounded-full border px-2.5 py-1 text-[10px] font-medium">
+              <span className="border-border-subtle/70 bg-raised/50 text-muted-foreground flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-medium">
+                <span className="relative flex size-1.5" aria-hidden="true">
+                  <span className="bg-primary absolute inline-flex h-full w-full animate-ping rounded-full opacity-40" />
+                  <span className="bg-primary relative inline-flex size-1.5 rounded-full" />
+                </span>
                 本地离线 · 不上云
               </span>
             </div>
@@ -137,10 +146,10 @@ export function WelcomePage({
             <div className="mt-5 grid gap-3 md:grid-cols-3">
               <button
                 type="button"
-                className="welcome-action border-border-subtle bg-raised/65 hover:border-primary/30 hover:bg-raised focus-visible:ring-ring flex h-36 cursor-pointer flex-col items-start gap-3 rounded-xl border p-3.5 text-left transition-all hover:-translate-y-0.5 hover:shadow-[0_12px_28px_-18px_color-mix(in_oklab,var(--foreground)_35%,transparent)]"
+                className="welcome-action focus-visible:ring-ring group flex h-36 cursor-pointer flex-col items-start gap-3 rounded-xl border border-border-subtle/70 bg-raised/65 p-3.5 text-left outline-none transition-all hover:-translate-y-0.5 hover:border-primary/35 hover:bg-raised hover:shadow-[0_12px_28px_-20px_color-mix(in_oklab,var(--foreground)_30%,transparent)] focus-visible:border-primary/35 focus-visible:bg-raised focus-visible:ring-2"
                 onClick={handleCreate}
               >
-                <span className="bg-selection text-primary flex size-9 items-center justify-center rounded-lg">
+                <span className="bg-selection text-primary group-hover:bg-primary group-hover:text-primary-foreground flex size-9 items-center justify-center rounded-lg transition-colors">
                   <FolderPlus className="size-4" />
                 </span>
                 <span>
@@ -152,10 +161,10 @@ export function WelcomePage({
               </button>
               <button
                 type="button"
-                className="welcome-action border-border-subtle bg-raised/65 hover:border-primary/30 hover:bg-raised focus-visible:ring-ring flex h-36 cursor-pointer flex-col items-start gap-3 rounded-xl border p-3.5 text-left transition-all hover:-translate-y-0.5 hover:shadow-[0_12px_28px_-18px_color-mix(in_oklab,var(--foreground)_35%,transparent)]"
+                className="welcome-action focus-visible:ring-ring group flex h-36 cursor-pointer flex-col items-start gap-3 rounded-xl border border-border-subtle/70 bg-raised/65 p-3.5 text-left outline-none transition-all hover:-translate-y-0.5 hover:border-primary/35 hover:bg-raised hover:shadow-[0_12px_28px_-20px_color-mix(in_oklab,var(--foreground)_30%,transparent)] focus-visible:border-primary/35 focus-visible:bg-raised focus-visible:ring-2"
                 onClick={handleOpen}
               >
-                <span className="bg-selection text-primary flex size-9 items-center justify-center rounded-lg">
+                <span className="bg-selection text-primary group-hover:bg-primary group-hover:text-primary-foreground flex size-9 items-center justify-center rounded-lg transition-colors">
                   <FolderOpen className="size-4" />
                 </span>
                 <span>
@@ -167,10 +176,10 @@ export function WelcomePage({
               </button>
               <button
                 type="button"
-                className="welcome-action border-border-subtle bg-raised/65 hover:border-primary/30 hover:bg-raised focus-visible:ring-ring flex h-36 cursor-pointer flex-col items-start gap-3 rounded-xl border p-3.5 text-left transition-all hover:-translate-y-0.5 hover:shadow-[0_12px_28px_-18px_color-mix(in_oklab,var(--foreground)_35%,transparent)]"
+                className="welcome-action focus-visible:ring-ring group flex h-36 cursor-pointer flex-col items-start gap-3 rounded-xl border border-border-subtle/70 bg-raised/65 p-3.5 text-left outline-none transition-all hover:-translate-y-0.5 hover:border-primary/35 hover:bg-raised hover:shadow-[0_12px_28px_-20px_color-mix(in_oklab,var(--foreground)_30%,transparent)] focus-visible:border-primary/35 focus-visible:ring-2"
                 onClick={() => void openSingle()}
               >
-                <span className="bg-selection text-primary flex size-9 items-center justify-center rounded-lg">
+                <span className="bg-selection text-primary group-hover:bg-primary group-hover:text-primary-foreground flex size-9 items-center justify-center rounded-lg transition-colors">
                   <FileText className="size-4" />
                 </span>
                 <span>
@@ -185,7 +194,7 @@ export function WelcomePage({
             <div
               role="note"
               aria-label="本地数据说明"
-              className="welcome-note border-border-subtle text-muted-foreground mt-4 border-t pt-3 text-[11px] leading-5"
+              className="welcome-note border-border-subtle/70 text-muted-foreground mt-4 border-t pt-3 text-[11px] leading-5"
             >
               知识库只是一个本地文件夹 · 文档为标准 .md · 复制文件夹即可完成备份
             </div>
@@ -241,13 +250,12 @@ export function WelcomePage({
               </div>
             )}
           </section>
-
         </div>
 
         {(recentItems.length > 0 || recentFileItems.length > 0) && (
           <section className="welcome-rise-delayed mx-auto mt-4 max-w-5xl">
-            <div className="border-border-subtle bg-sidebar/75 rounded-2xl border p-3 shadow-[0_12px_34px_-24px_color-mix(in_oklab,var(--foreground)_24%,transparent)]">
-              <div className="flex items-center justify-between gap-3 border-b border-border-subtle px-1 pb-2.5">
+            <div className="border-border-subtle/70 bg-sidebar/75 rounded-2xl border p-3 shadow-[0_12px_34px_-26px_color-mix(in_oklab,var(--foreground)_18%,transparent)]">
+              <div className="flex items-center justify-between gap-3 border-b border-border-subtle/70 px-1 pb-2.5">
                 <p className="text-foreground/75 text-[11px] font-semibold tracking-[0.04em]">最近打开</p>
                 <p className="text-muted-foreground/60 text-[10px]">本机记录</p>
               </div>
@@ -262,7 +270,7 @@ export function WelcomePage({
                     {recentItems.map((item) => (
                       <div
                         key={item.root}
-                        className="welcome-recent-card border-border-subtle bg-raised/45 hover:border-primary/25 hover:bg-raised relative h-16 rounded-xl border transition-all"
+                        className="welcome-recent-card border-border-subtle/60 bg-raised/45 hover:border-primary/25 hover:bg-raised relative h-16 rounded-xl border transition-all"
                       >
                         <button
                           type="button"
@@ -298,13 +306,15 @@ export function WelcomePage({
                 <section className={recentItems.length > 0 ? "mt-4" : "mt-3"}>
                   <div className="mb-2 flex items-center justify-between px-1">
                     <p className="text-muted-foreground/80 text-[10px] font-medium">Markdown 文件</p>
-                    <p className="text-muted-foreground/45 text-[10px] tabular-nums">{recentFileItems.length} 个</p>
+                    <p className="text-muted-foreground/45 text-[10px] tabular-nums">
+                      {recentFileItems.length} 个
+                    </p>
                   </div>
                   <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
                     {recentFileItems.map((item) => (
                       <div
                         key={item.path}
-                        className="welcome-recent-card border-border-subtle bg-raised/45 hover:border-primary/25 hover:bg-raised relative h-16 rounded-xl border transition-all"
+                        className="welcome-recent-card border-border-subtle/60 bg-raised/45 hover:border-primary/25 hover:bg-raised relative h-16 rounded-xl border transition-all"
                       >
                         <button
                           type="button"
