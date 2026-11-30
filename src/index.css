@@ -717,3 +717,11 @@ body {
     animation: none;
   }
 }
+
+/* 指针拖拽排序进行中(DocTree / DocTabs 挂的 body 类):全程抓手光标、禁选中。
+   HTML5 拖拽时代这两件事由浏览器代劳,改 pointer 事件后要自己做,否则光标在行与槽之间来回变。 */
+body.yz-pointer-dragging,
+body.yz-pointer-dragging * {
+  cursor: grabbing !important;
+  user-select: none !important;
+}

@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   ArrowRightLeft,
   ChevronDown,
@@ -396,10 +397,8 @@ function TreeRow({
   selected,
   onToggleSelect,
   onSelectSubtree,
-  dragPath,
   dropHint,
-  onDragStartRow,
-  onDragEndRow,
+  onRowPointerDown,
 }: {
   node: TreeNode;
   depth: number;
@@ -439,12 +438,9 @@ function TreeRow({
   selected: boolean;
   onToggleSelect: (rel: string, shift: boolean) => void;
   onSelectSubtree: (folderRel: string) => void;
-  dragPath: React.MutableRefObject<string | null>;
   dropHint: { path: string; zone: DropZone } | null;
-  /** 拖拽发起(驱动预览树 + 行几何快照) */
-  onDragStartRow: (path: string) => void;
-  /** 拖拽结束(取消/松手兜底收尾) */
-  onDragEndRow: () => void;
+  /** 指针拖拽起点(替代 HTML5 DnD,见 DocTree 内「指针拖拽」);move / up 由 DocTree 在 window 上接管 */
+  onRowPointerDown: (e: React.PointerEvent<HTMLElement>, path: string) => void;
 }) {
   // 拖拽预占位槽:按被拖条目的真实样式渲染(图标 + 标题 + 行高),虚线主色框表示落位;
   // 被让位的行由 DocTree 的 FLIP 上下滑过渡。无 hooks,该分支实例恒定不换形。
@@ -579,22 +575,13 @@ function TreeRow({
                   ? { boxShadow: "inset 0 -2px 0 0 color-mix(in oklab, var(--primary) 70%, transparent)" }
                   : {}),
             }}
-            draggable
-            onDragStart={(e) => {
-              if (noDrag) {
-                e.preventDefault();
-                return;
-              }
-              dragPath.current = node.path;
-              onDragStartRow(node.path);
-              e.dataTransfer.effectAllowed = "move";
-              // WebKit/WKWebView 必须在 dragstart 里 setData 才会发起拖拽(Chrome 不要求)
-              e.dataTransfer.setData("text/plain", node.path);
-              // 自定义拖影省略:整行 ghost 即语义
-            }}
-            onDragEnd={() => {
-              dragPath.current = null;
-              onDragEndRow();
+            onPointerDown={(e) => {
+              // 只接管左键(右键给上下文菜单);行内按钮 / 重命名框 / 勾选框上按下不发起拖拽
+              if (e.button !== 0 || noDrag) return;
+              // 行本身是 role="button",只排除它内部的控件
+              const inner = (e.target as HTMLElement).closest("button, input, textarea, a, [role='button']");
+              if (inner && inner !== e.currentTarget) return;
+              onRowPointerDown(e, node.path);
             }}
             onClick={(e) => {
               if (node.isDir) onToggle(node.path);
@@ -863,10 +850,8 @@ function TreeRow({
               onBatchTrash={onBatchTrash}
               onBatchMove={onBatchMove}
               moveFolders={moveFolders}
-              dragPath={dragPath}
               dropHint={dropHint}
-              onDragStartRow={onDragStartRow}
-              onDragEndRow={onDragEndRow}
+              onRowPointerDown={onRowPointerDown}
             />
           ))}
         </div>
@@ -945,7 +930,13 @@ export function DocTree({
    * 松手后预览保持到上层 tree 真正刷新再收尾,避免「行先弹回原位、刷新后再移动」两段动画;
    * tree 未变(空操作/失败)由 600ms 兜底计时器收尾。
    */
-  const [pendingRelease, setPendingRelease] = useState(false);
+  const [pendingRelease, setPendingReleaseState] = useState(false);
+  /** 同步镜像:pointer 拖拽的 window 监听是挂载时的闭包,endDrag 必须读到最新值 */
+  const pendingReleaseRef = useRef(false);
+  const setPendingRelease = (v: boolean) => {
+    pendingReleaseRef.current = v;
+    setPendingReleaseState(v);
+  };
   const treeAtDropRef = useRef(tree);
   const releaseTimerRef = useRef<number | null>(null);
   /** 目录路径集合:快照行需要 isDir 来决定 into 区间 */
@@ -1034,7 +1025,7 @@ export function DocTree({
   };
 
   const endDrag = () => {
-    if (!pendingRelease) finalizeDrag();
+    if (!pendingReleaseRef.current) finalizeDrag();
   };
 
   /** nav 上松手(行、预占位槽、空白处统一走这里):按最近一次 dragover 的落位提交 */
@@ -1043,6 +1034,185 @@ export function DocTree({
     if (hint) commitDrop(hint.path, hint.zone);
     else finalizeDrag();
   };
+
+  /* ---------------- 指针拖拽(替代 HTML5 DnD)----------------
+   * tauri.conf.json 的 dragDropEnabled 开着(原生文件拖入要拿真实路径)时,WebView2 / WKWebView
+   * 会把页内所有 dragover / drop 吞掉,HTML5 拖拽排序随之失效。这里用 pointer 事件驱动同一套
+   * 交互:几何快照 / 落点判定 / 提交仍走上面的 beginDrag / computeHint / commitNavDrop / endDrag。
+   * 丝滑要点:pointermove 在高回报率鼠标下可达 1kHz,落点 / 滚屏 / 重渲染按帧合并(每帧一次);
+   * 拖影单独同步跟手,只写一次 transform,不进 React;落点切换带 5px 迟滞,消掉边界上来回抖。 */
+  const pointerDragRef = useRef<{
+    path: string;
+    pointerId: number;
+    startX: number;
+    startY: number;
+    x: number;
+    y: number;
+    active: boolean;
+    frameRaf: number | null;
+  } | null>(null);
+  const ghostRef = useRef<HTMLDivElement | null>(null);
+  /** 拖拽收尾后压掉紧随其后的 click(松手即打开文档 / 折叠文件夹);下一次 pointerdown 清零,不会残留 */
+  const suppressClickRef = useRef(false);
+  /** 上次落点变化时的 y(导航内容坐标);其附近 5px 内不再切换,防边界抖动 */
+  const hintChangedAtRef = useRef<number | null>(null);
+  /** window 监听只挂一次,回调经此 ref 取最新闭包(tree / pendingRelease 等不吃旧值) */
+  const dragApiRef = useRef({ beginDrag, computeHint, commitNavDrop, endDrag, finalizeDrag });
+  dragApiRef.current = { beginDrag, computeHint, commitNavDrop, endDrag, finalizeDrag };
+
+  const stopPointerDrag = useCallback(() => {
+    const d = pointerDragRef.current;
+    if (d?.frameRaf != null) window.cancelAnimationFrame(d.frameRaf);
+    const nav = navRef.current;
+    if (d && nav?.hasPointerCapture?.(d.pointerId)) nav.releasePointerCapture(d.pointerId);
+    pointerDragRef.current = null;
+    hintChangedAtRef.current = null;
+    document.body.classList.remove("yz-pointer-dragging");
+    if (nav) nav.style.pointerEvents = "";
+    if (ghostRef.current) ghostRef.current.style.display = "none";
+  }, []);
+
+  /** 与原 nav onDragOver 同一规则:落点没变就不 setState,否则每帧重渲染会 cancel 上一轮让位动画;外加 5px 迟滞 */
+  const updatePointerHint = (y: number) => {
+    const next = dragApiRef.current.computeHint(y);
+    const prevHint = dropHintRef.current;
+    if (prevHint?.path === next?.path && prevHint?.zone === next?.zone) return;
+    const changedAt = hintChangedAtRef.current;
+    if (next && changedAt != null && Math.abs(y - changedAt) < 5) return;
+    hintChangedAtRef.current = y;
+    // 要变时先把当前视觉位置记下来,FLIP 才能从「此刻」平滑起步
+    flipFirstRef.current = captureRowTops();
+    setDropHint(next);
+  };
+
+  /** 拖到导航上下边缘时滚动(HTML5 拖拽靠浏览器自动滚屏,pointer 版得自己做);宁慢勿跳:每帧最多 8px */
+  const edgeScroll = (y: number) => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const r = nav.getBoundingClientRect();
+    const edge = 16;
+    let dy = 0;
+    if (y < r.top + edge) dy = -Math.min(8, Math.max(1, Math.ceil((r.top + edge - y) / 3)));
+    else if (y > r.bottom - edge) dy = Math.min(8, Math.max(1, Math.ceil((y - (r.bottom - edge)) / 3)));
+    if (dy) nav.scrollTop += dy;
+  };
+
+  /** 拖影跟手:仅一次 transform 写入,不等下一帧、不进 React */
+  const placeGhost = (x: number, y: number) => {
+    const ghost = ghostRef.current;
+    if (!ghost) return;
+    ghost.style.display = "block";
+    ghost.style.transform = "translate(" + (x + 12) + "px, " + (y + 12) + "px)";
+  };
+
+  const onRowPointerDown = (e: React.PointerEvent<HTMLElement>, path: string) => {
+    const stale = pointerDragRef.current;
+    if (stale) {
+      if (!stale.active) return; // 同一次按下的重复事件
+      // 上次拖拽没收到 pointerup(窗口外松手等):视为取消,重新开始
+      stopPointerDrag();
+      suppressClickRef.current = false;
+      dragApiRef.current.finalizeDrag();
+    }
+    pointerDragRef.current = {
+      path,
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      x: e.clientX,
+      y: e.clientY,
+      active: false,
+      frameRaf: null,
+    };
+    // 注意:这里不能 setPointerCapture —— 捕获会把随后的 click 重定向到捕获元素,行上的 onClick 就收不到,
+    // 普通点击会打不开文档。捕获只在真正拖起来之后(onMove 越过阈值)再挂。
+  };
+
+  const finishPointerDrag = (commit: boolean) => {
+    const d = pointerDragRef.current;
+    if (!d) return;
+    stopPointerDrag();
+    if (!d.active) return; // 没越过阈值 = 普通点击,交给 onClick
+    suppressClickRef.current = true; // 拖拽后的 pointerup 仍会派发 click,由 window 捕获阶段拦掉
+    if (commit) {
+      dragApiRef.current.commitNavDrop();
+      dragApiRef.current.endDrag();
+    } else {
+      dragApiRef.current.finalizeDrag(); // Esc / pointercancel:取消,落点不提交
+    }
+  };
+
+  useEffect(() => {
+    /** 每帧一次:边缘滚屏 + 落点重算。高回报率鼠标下逐 pointermove 算会抖,这里与显示器刷新对齐 */
+    const frame = () => {
+      const d = pointerDragRef.current;
+      if (!d || !d.active) return;
+      edgeScroll(d.y);
+      updatePointerHint(d.y);
+      d.frameRaf = window.requestAnimationFrame(frame);
+    };
+    const onMove = (ev: PointerEvent) => {
+      const d = pointerDragRef.current;
+      if (!d) return;
+      d.x = ev.clientX;
+      d.y = ev.clientY;
+      if (!d.active) {
+        // 4px 阈值:手抖不算拖
+        if (Math.hypot(ev.clientX - d.startX, ev.clientY - d.startY) < 4) return;
+        d.active = true;
+        // HTML5 拖拽时代浏览器会抑制 :hover 并全程显示拖拽光标;pointer 版要自己做:
+        // body 类强制抓手光标 + 禁选中,nav 关掉 pointer-events 压掉行 hover(拖拽只靠 window 监听 + 几何快照)
+        document.body.classList.add("yz-pointer-dragging");
+        if (navRef.current) navRef.current.style.pointerEvents = "none";
+        // 现在才捕获:挂在 nav 上(被拖行一进入预览树就被移除,挂它身上捕获会失效);拖出窗口松手也能收到 pointerup
+        try {
+          navRef.current?.setPointerCapture(d.pointerId);
+        } catch {
+          /* 测试环境没有活动指针 */
+        }
+        dragPath.current = d.path;
+        hintChangedAtRef.current = null;
+        dragApiRef.current.beginDrag(d.path);
+        d.frameRaf = window.requestAnimationFrame(frame);
+      }
+      placeGhost(d.x, d.y);
+    };
+    const onUp = () => finishPointerDrag(true);
+    const onCancel = () => finishPointerDrag(false);
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key !== "Escape") return;
+      ev.preventDefault();
+      finishPointerDrag(false);
+    };
+    // 只压「紧随其后」的那一次 click:新的按下即清零,Esc 取消后若没有 click 也不会残留到下一次点击
+    const onClickCapture = (ev: MouseEvent) => {
+      if (!suppressClickRef.current) return;
+      suppressClickRef.current = false;
+      ev.preventDefault();
+      ev.stopPropagation();
+    };
+    const onDownCapture = () => {
+      suppressClickRef.current = false;
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("click", onClickCapture, true);
+    window.addEventListener("pointerdown", onDownCapture, true);
+    return () => {
+      stopPointerDrag();
+      suppressClickRef.current = false;
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("click", onClickCapture, true);
+      window.removeEventListener("pointerdown", onDownCapture, true);
+    };
+    // 回调只经 ref 取值,不依赖渲染期变量;监听挂一次即可
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [renamingPath, setRenamingPath] = useState<string | null>(null);
   const [revealedPath, setRevealedPath] = useState<string | null>(null);
   const [iconPickerPath, setIconPickerPath] = useState<string | null>(null);
@@ -1463,24 +1633,6 @@ export function DocTree({
           <nav
             ref={navRef}
             className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pt-1 pb-2"
-            onDragOver={(e) => {
-              // 统一在 nav 上判定落点:几何来自拖起时的快照,与正在动画的行无关
-              e.preventDefault();
-              e.dataTransfer.dropEffect = "move";
-              const next = computeHint(e.clientY);
-              const prevHint = dropHintRef.current;
-              // 落点没变就别 setState:否则每次 mousemove 都重渲染 + cancel 上一轮动画,
-              // 动画永远播不完(看起来就是瞬移)。要变时先把当前视觉位置记下来,
-              // FLIP 才能从「此刻」平滑起步。
-              if (prevHint?.path !== next?.path || prevHint?.zone !== next?.zone) {
-                flipFirstRef.current = captureRowTops();
-                setDropHint(next);
-              }
-            }}
-            onDrop={(e) => {
-              e.preventDefault();
-              commitNavDrop();
-            }}
           >
             {tree.length === 0 ? (
               <div className="text-muted-foreground border-border-subtle mx-1 rounded-xl border border-dashed px-3 py-6 text-center">
@@ -1529,10 +1681,8 @@ export function DocTree({
                   onBatchTrash={onBatchTrash}
                   onBatchMove={onBatchMove}
                   moveFolders={moveFolders}
-                  dragPath={dragPath}
                   dropHint={dropHint}
-                  onDragStartRow={beginDrag}
-                  onDragEndRow={endDrag}
+                  onRowPointerDown={onRowPointerDown}
                 />
               ))
             )}
@@ -1616,6 +1766,16 @@ export function DocTree({
           window.setTimeout(() => onSetEntryIcon(node.path, node.isDir, icon), 120);
         }}
       />
+      {createPortal(
+        <div
+          ref={ghostRef}
+          aria-hidden
+          className="bg-raised text-foreground pointer-events-none fixed left-0 top-0 will-change-transform z-[60] hidden max-w-64 truncate rounded-md px-2 py-1 text-xs font-medium shadow-md ring-1 ring-foreground/10"
+        >
+          {draggingPath ? (findTreeNode(tree, draggingPath)?.name ?? "") : ""}
+        </div>,
+        document.body,
+      )}
     </aside>
   );
 }
