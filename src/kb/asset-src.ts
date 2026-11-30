@@ -32,6 +32,17 @@ export function assetRelPosix(docRel: string, src: string): string | null {
   return out.join("/");
 }
 
+/**
+ * 导出(DOCX)时哪些本地相对引用可以解析成绝对路径嵌入 —— 前端安全边界,后端另有 resource_path 前缀校验:
+ * - kb:只认库内 `assets/` 目录段(知识库资源全部进 assets 文件夹,不把文档旁的任意文件嵌进 Word);
+ * - single:文档目录下的相对引用都算本地资源,与编辑器渲染口径一致(单文件不强制资源进「<文件名>.assets/」)。
+ * 入参是 assetRelPosix 归一化后的 POSIX 相对路径(`..` 已折叠,逃不出锚点目录)。
+ */
+export function isExportAssetRel(rel: string, layout: "kb" | "single"): boolean {
+  if (layout === "single") return rel.length > 0;
+  return rel.split("/").includes("assets");
+}
+
 /* ---------------- 渲染期全局解析(编辑器 NodeView 用) ----------------
  * NodeView 的 <img src> 需要同步值,而 root/docRel 在 App 层;
  * App 在 layout effect 里注册(App 先于子组件 passive effect 的 setContent,

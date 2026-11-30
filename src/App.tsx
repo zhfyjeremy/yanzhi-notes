@@ -29,7 +29,7 @@ import { TemplatePicker } from "./kb/TemplatePicker";
 import { TemplateManager } from "./kb/TemplateManager";
 import { templateToContent, uniqueTemplateName } from "./kb/templates";
 import { compressImageFile, isImageFile, isImagePath } from "./kb/image-compress";
-import { useSettings } from "./settings";
+import { accentVarsOf, useSettings } from "./settings";
 import type { CodeThemeId, DocxCodeThemeMode } from "./settings";
 import { useAiSession } from "./ai/useAiSession";
 import { useTitleAiSession } from "./ai/useTitleAiSession";
@@ -39,9 +39,9 @@ import { WelcomePage } from "./kb/WelcomePage";
 import { WorkspaceLoading } from "./kb/WorkspaceLoading";
 import { SingleFileWorkspace } from "./kb/SingleFileWorkspace";
 import { useKb } from "./kb/useKb";
-import { useSingleFile } from "./kb/useSingleFile";
+import { baseName as singleBaseName, parentPath as singleParentPath, useSingleFile } from "./kb/useSingleFile";
 import { isTauriEnv, kbBackend } from "./kb/backend";
-import { assetRelPosix, isExternalSrc, setAssetResolver } from "./kb/asset-src";
+import { assetRelPosix, isExportAssetRel, isExternalSrc, setAssetResolver } from "./kb/asset-src";
 import { buildExportHtml } from "./kb/export-html";
 import { collectHttpImageUrls, renderMermaidDataUrl } from "./export/prepare";
 import { pmDocToPandocAst, type DocxExportStats } from "./export/pandoc-ast";
@@ -98,6 +98,10 @@ interface PendingDocxExport {
   resourcePath: string | null;
   assetRoot: string | null;
   docRel: string | null;
+  /** 资源布局:kb = 库内 assets/ 目录;single = 文档目录(与编辑器渲染同口径) */
+  assetLayout: "kb" | "single";
+  /** 另存为改写引用后 PM 树仍是旧引用;单文件用它换算成磁盘写法 */
+  mapAssetSrc?: (src: string) => string;
   wikiDocs: { path: string; name: string }[];
   remoteImages: string[];
   remoteMode: "ask" | "always" | "never";
@@ -371,12 +375,7 @@ function PdfExportingOverlay() {
     >
       <div className="bg-raised text-foreground flex max-w-xs items-center gap-3 rounded-xl px-4 py-3 shadow-lg ring-1 ring-foreground/10">
         <Loader2 className="text-primary size-4 animate-spin" aria-hidden />
-        <span className="min-w-0">
-          <span className="block text-sm font-medium">正在导出 PDF…</span>
-          <span className="text-muted-foreground block text-xs">
-            正在排版文档，请稍候
-          </span>
-        </span>
+        <span className="text-sm font-medium">正在导出 PDF…</span>
       </div>
     </div>,
     document.body,
@@ -796,6 +795,13 @@ function App() {
       });
   }, [kb, showToast, title]);
 
+  // 导出 HTML/PDF 固定浅色页面:主色取当前预设的浅色变体(深色模式下不把亮色落到白底)。
+  // 自定义主色不带 --link,留空让导出沿用编辑器当前链接色。
+  const exportAccent = useMemo(() => {
+    const vars = accentVarsOf(settings.accent, settings.customAccent, false);
+    return { primary: vars["--primary"], link: vars["--link"] };
+  }, [settings.accent, settings.customAccent]);
+
   const onExportHtml = useCallback(() => {
     if (!kb.currentPath) return;
     setExportSuccess(null);
@@ -808,12 +814,13 @@ function App() {
       titleAlign: settings.exportTitleAlign,
       includeDocTitle: settings.exportDocTitle,
       includeOutline: settings.exportOutline,
+      accent: exportAccent,
     }).then((html) =>
       kb.exportText(`${title || "未命名文档"}.html`, "html", html).then((p) => {
         if (p) setExportSuccess({ title: "HTML 导出完成", path: p });
       }),
     );
-  }, [kb, title, settings.codeTheme, settings.exportTitleAlign, settings.exportDocTitle, settings.exportOutline]);
+  }, [exportAccent, kb, title, settings.codeTheme, settings.exportTitleAlign, settings.exportDocTitle, settings.exportOutline]);
 
   const [pdfExportBusy, setPdfExportBusy] = useState(false);
   const [exportSuccess, setExportSuccess] = useState<{ title: string; path: string } | null>(null);
@@ -829,6 +836,7 @@ function App() {
         const html = await buildExportHtml({
         ...source,
         pdfBookmarks: source.includeOutline !== false,
+        accent: exportAccent,
       });
         const result = await kbBackend.exportPdf({ outputPath, html });
         setExportSuccess({ title: "PDF 导出完成", path: result.path });
@@ -838,7 +846,7 @@ function App() {
         setPdfExportBusy(false);
       }
     },
-    [pdfExportBusy, showToast],
+    [exportAccent, pdfExportBusy, showToast],
   );
   const onExportPdf = useCallback(() => {
     if (!kb.currentPath) return;
@@ -853,19 +861,6 @@ function App() {
       includeOutline: settings.exportOutline,
     });
   }, [kb, runPdfExport, title, settings.codeTheme, settings.exportTitleAlign, settings.exportDocTitle, settings.exportOutline]);
-  const exportSingleMd = useCallback(() => {
-    const docTitle = single.fileStem || "未命名文档";
-    void kbBackend
-      .exportText(
-        single.fileName || "未命名文档.md",
-        "md",
-        withMdTitle(single.getMarkdownNow(), docTitle),
-      )
-      .then((p) => {
-        if (p) showToast(`已导出:${p}`);
-      });
-  }, [showToast, single.fileName, single.fileStem, single.getMarkdownNow]);
-
   const exportSingleHtml = useCallback(() => {
     setExportSuccess(null);
     void buildExportHtml({
@@ -877,12 +872,13 @@ function App() {
       titleAlign: settings.exportTitleAlign,
       includeDocTitle: settings.exportDocTitle,
       includeOutline: settings.exportOutline,
+      accent: exportAccent,
     }).then((html) =>
       kbBackend.exportText(`${single.fileStem || "未命名文档"}.html`, "html", html).then((p) => {
         if (p) setExportSuccess({ title: "HTML 导出完成", path: p });
       }),
     );
-  }, [single.fileStem, single.fileName, single.getMarkdownNow, single.readAssetBase64, settings.codeTheme, settings.exportTitleAlign, settings.exportDocTitle, settings.exportOutline]);
+  }, [exportAccent, single.fileStem, single.fileName, single.getMarkdownNow, single.readAssetBase64, settings.codeTheme, settings.exportTitleAlign, settings.exportDocTitle, settings.exportOutline]);
 
   const exportSinglePdf = useCallback(() => {
     void runPdfExport({
@@ -934,9 +930,10 @@ function App() {
           },
           resolveAssetPath: (href) => {
             if (!pending.assetRoot || !pending.docRel || isExternalSrc(href)) return href;
-            const rel = assetRelPosix(pending.docRel, href);
-            // 只解析库内/文档旁 assets,避免 Markdown 恶意相对路径让导出读取任意本机文件。
-            if (!rel || !rel.split("/").includes("assets")) return "";
+            const rel = assetRelPosix(pending.docRel, pending.mapAssetSrc?.(href) ?? href);
+            // 只解析库内 assets / 文档目录下的相对引用,避免 Markdown 恶意相对路径让导出读取任意本机文件
+            // (assetRelPosix 已折叠 ..;后端再校验落在 resource_path 内)。
+            if (!rel || !isExportAssetRel(rel, pending.assetLayout)) return "";
             return joinAbsPath(pending.assetRoot, rel);
           },
         });
@@ -1025,10 +1022,17 @@ function App() {
     const exportTitle = singleActive
       ? single.fileStem || "未命名文档"
       : title || docBasename(kb.currentPath ?? "") || "未命名文档";
+    // 单文件资源锚点:普通文件 = 自身路径;未命名缓冲区 = 缓存里的空壳 .md。资源按「锚点所在目录 + 相对引用」
+    // 解析(与编辑器渲染同口径);父目录用 parentPath,兼容 Windows 反斜杠路径。
+    const singleAnchor = singleActive ? single.assetBasePath : null;
     const assetRoot = singleActive
-      ? single.filePath?.slice(0, Math.max(0, single.filePath.lastIndexOf("/"))) || null
+      ? (singleAnchor ? singleParentPath(singleAnchor) || null : null)
       : kb.kbRoot;
-    const docRel = singleActive ? single.fileName : kb.currentPath;
+    const docRel = singleActive
+      ? singleAnchor
+        ? singleBaseName(singleAnchor)
+        : null
+      : kb.currentPath;
     const folderRel = docRel?.includes("/")
       ? docRel.slice(0, docRel.lastIndexOf("/"))
       : "";
@@ -1045,6 +1049,8 @@ function App() {
       resourcePath,
       assetRoot,
       docRel,
+      assetLayout: singleActive ? "single" : "kb",
+      mapAssetSrc: singleActive ? single.mapAssetSrc : undefined,
       wikiDocs: singleActive ? [] : flattenDocs(kb.tree),
       remoteImages: collectHttpImageUrls(doc),
       remoteMode: settings.docxRemoteImageMode,
@@ -1081,9 +1087,9 @@ function App() {
     settings.pandocPath,
     showToast,
     single.active,
+    single.assetBasePath,
     single.fileStem,
-    single.fileName,
-    single.filePath,
+    single.mapAssetSrc,
     title,
   ]);
 
@@ -1281,7 +1287,7 @@ function App() {
       } else if (action === "export-md" || action === "export-html" || action === "export-docx" || action === "export-pdf") {
         // 无文档打开时导出静默无意义,给明确提示
         if (single.active) {
-          if (action === "export-md") exportSingleMd();
+          if (action === "export-md") showToast("单文件本身就是 Markdown 文件;要换位置保存请用「另存为…」");
           else if (action === "export-html") exportSingleHtml();
           else if (action === "export-pdf") exportSinglePdf();
           else onExportDocx();
@@ -1907,6 +1913,15 @@ function App() {
     [kb.moveEntry, showToast],
   );
 
+  const duplicateWithToast = useCallback(
+    async (rel: string) => {
+      const created = await kb.duplicateDoc(rel);
+      if (created) showToast(`已创建副本:${docBasename(created)}`);
+      else showToast("创建副本失败:读取原文失败");
+    },
+    [kb.duplicateDoc, showToast],
+  );
+
   const batchMoveDocs = useCallback(
     async (rels: string[], destFolder: string): Promise<BatchResult> => {
       let ok = 0;
@@ -2517,10 +2532,9 @@ function App() {
         shortcuts={settings.shortcuts}
         codeLanguageRecents={settings.recentCodeLanguages}
         onCodeLanguageUsed={recordCodeLanguage}
-        onExportMd={exportSingleMd}
         onExportHtml={exportSingleHtml}
         onExportDocx={onExportDocx}
-        onExportPdf={onExportPdf}
+        onExportPdf={exportSinglePdf}
         aiReady={settings.aiEnabled && settings.aiVerified}
         aiSession={aiSession}
         onNeedAiSettings={promptAiSetup}
@@ -2577,6 +2591,20 @@ function App() {
           report={docxReport}
           onClose={() => setDocxReport(null)}
           onReveal={revealExportedFile}
+        />
+      )}
+      {/* 单文件同样走 Pandoc:未装 / 导出失败要有可见反馈(与知识库分支同一组弹窗) */}
+      {pandocSetup && (
+        <PandocSetupDialog
+          status={pandocSetup}
+          onClose={() => setPandocSetup(null)}
+          onOpenSettings={() => openSettings("export")}
+        />
+      )}
+      {docxExportError && (
+        <DocxExportErrorDialog
+          message={docxExportError}
+          onClose={() => setDocxExportError(null)}
         />
       )}
       <SettingsDialog
@@ -2728,6 +2756,7 @@ function App() {
             recentDocs={recentDocItems}
             canCopyWikiRef={canCopyWikiRef}
             onCopyWikiRef={copyWikiRef}
+            onDuplicateDoc={(rel) => void duplicateWithToast(rel)}
             searchPreset={searchPreset}
             onRebuildIndex={() => void kb.rebuildIndex()}
             onOpenTrash={() => setTrashOpen(true)}

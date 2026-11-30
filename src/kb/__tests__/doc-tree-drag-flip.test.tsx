@@ -96,6 +96,7 @@ function renderDocTree() {
         recentDocs={[]}
         canCopyWikiRef={() => true}
         onCopyWikiRef={() => undefined}
+        onDuplicateDoc={() => undefined}
         onRebuildIndex={() => undefined}
         onOpenTrash={() => undefined}
         onOpenMarkdownFile={() => undefined}

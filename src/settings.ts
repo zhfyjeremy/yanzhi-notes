@@ -692,6 +692,21 @@ function customAccentVars(hex: string, dark: boolean): Record<string, string> {
   };
 }
 
+/**
+ * 当前主色(预设或自定义 hex)在指定明暗模式下的变量集。
+ * applyTheme 取当前模式;导出 HTML/PDF 固定浅色页面,取浅色变体(dark=false),
+ * 深色模式下才不会把更亮的主色/链接色落到白底上。自定义主色不带 --link。
+ */
+export function accentVarsOf(
+  accent: string | undefined,
+  customAccent: string | null | undefined,
+  dark: boolean,
+): Record<string, string> {
+  return customAccent
+    ? customAccentVars(customAccent, dark)
+    : accentPresetOf(accent)[dark ? "dark" : "light"];
+}
+
 /** 挂载主题:.dark class 驱动灰阶 token 切换;colorScheme 让滚动条/原生控件跟随;
  *  主色用内联变量覆盖(浅/深值随模式一起换,所以每次主题变化都要重设) */
 export function applyTheme(
@@ -716,9 +731,7 @@ export function applyTheme(
   root.classList.toggle("dark", dark);
   root.dataset.uiStyle = s.uiStyle;
   root.style.colorScheme = dark ? "dark" : "light";
-  const accentVars = s.customAccent
-    ? customAccentVars(s.customAccent, dark)
-    : accentPresetOf(s.accent)[dark ? "dark" : "light"];
+  const accentVars = accentVarsOf(s.accent, s.customAccent, dark);
   for (const [k, v] of Object.entries(accentVars)) {
     root.style.setProperty(k, v);
   }

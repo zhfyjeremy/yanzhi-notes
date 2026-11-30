@@ -1068,6 +1068,7 @@ export function useKb(settings: AppSettings) {
     [openDoc, persistMeta, refreshTree],
   );
 
+
   const createFolder = useCallback(
     async (folderRel: string, name: string): Promise<string | null> => {
       const root = rootRef.current;
@@ -1398,6 +1399,39 @@ export function useKb(settings: AppSettings) {
       setIconRevision((n) => n + 1);
     },
     [persistMeta],
+  );
+
+  /**
+   * 创建副本(目录树右键):同目录落一份「<标题> 副本」,重名由后端 dedupe 追加 (2)(3)。
+   * 正文取编辑器当前内容 —— 先收 300ms 去抖稿(同 renameEntry),右键的不是当前文档时读磁盘;
+   * 副本与原文同目录,./assets 相对引用原样可用,无需迁资源;图标继承原文,标签/快照不继承。
+   * 放在 setTreeIcon 之后:useCallback 的 deps 在渲染期求值,引用后面才声明的 const 会撞 TDZ。
+   */
+  const duplicateDoc = useCallback(
+    async (rel: string): Promise<string | null> => {
+      const root = rootRef.current;
+      if (!root || !rel.endsWith(".md")) return null;
+      let content: string;
+      try {
+        if (pathRef.current === rel) {
+          beforeSwitchRef.current?.();
+          content = getMarkdownNow();
+        } else {
+          content = await kbBackend.readDoc(root, rel);
+        }
+      } catch (e) {
+        console.error("[kb] 读取原文失败,未创建副本:", e);
+        return null;
+      }
+      const slash = rel.lastIndexOf("/");
+      const folderRel = slash >= 0 ? rel.slice(0, slash) : "";
+      const stem = rel.slice(slash + 1).replace(/\.md$/i, "");
+      const icon = metaRef.current.docs[rel]?.icon;
+      const created = await createDoc(folderRel, `${stem} 副本`, content);
+      if (created && icon) setTreeIcon(created, false, icon);
+      return created;
+    },
+    [createDoc, getMarkdownNow, setTreeIcon],
   );
 
   /* ---------------- 置顶与标签(6.3-2/3) ---------------- */
@@ -1767,6 +1801,7 @@ export function useKb(settings: AppSettings) {
     /** App 注册切文档前钩子(冲刷编辑器去抖稿) */
     setBeforeSwitch,
     createDoc,
+    duplicateDoc,
     createFolder,
     removeEntry,
     removeEntries,

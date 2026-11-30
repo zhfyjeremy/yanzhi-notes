@@ -32,6 +32,8 @@ export interface ExportHtmlOptions {
   includeOutline?: boolean;
   /** 导出 PDF 时注入大纲书签标记(HTML 导出不注入,保持成品干净) */
   pdfBookmarks?: boolean;
+  /** 当前主色(浅色变体,见 settings.accentVarsOf);导出跟随用户主色。不传则读文档上的 --primary/--link */
+  accent?: { primary: string; link?: string };
 }
 
 const FONT_MONO = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
@@ -116,6 +118,29 @@ function codeThemeOf(theme: CodeThemeId): { css: string; background: string } {
   };
 }
 
+/** 文档当前的主色 / 链接色计算值(settings.ts 的 applyTheme 写在 documentElement 上);无文档环境或变量缺失 → null */
+function readAccentVariables(): { primary: string; link: string } | null {
+  if (typeof document === "undefined") return null;
+  const computed = getComputedStyle(document.documentElement);
+  const primary = computed.getPropertyValue("--primary").trim();
+  if (!primary) return null;
+  return { primary, link: computed.getPropertyValue("--link").trim() || primary };
+}
+
+/**
+ * 导出用主色:导出页固定浅色,调用方传当前预设的浅色变体(深色模式下不把亮色落到白底);
+ * 自定义主色不带 --link 时沿用编辑器当前链接色,与编辑器同口径。未传则直接读文档当前值,
+ * 再不行回退 undefined → inlineStyles 用复制用的固定蓝色。
+ */
+function resolveExportAccent(opts: ExportHtmlOptions): { primary: string; link: string } | undefined {
+  const live = readAccentVariables();
+  if (!opts.accent) return live ?? undefined;
+  return {
+    primary: opts.accent.primary,
+    link: opts.accent.link || live?.link || opts.accent.primary,
+  };
+}
+
 const PAGE_STYLE = `
 :root {
   color-scheme: light;
@@ -123,7 +148,8 @@ const PAGE_STYLE = `
   --page-bg: #faf9f7;
   --page-muted: #7a7267;
   --page-border: #d9d2c5;
-  --page-blue: #0b71c6;
+  /* 主色位:导出时由当前主色预设覆盖(见 buildExportHtml);无主色回退复制用的固定蓝 */
+  --page-accent: #0b71c6;
   --callout-c: #1778c4;
   --callout-bg: #edf5fc;
 }
@@ -196,8 +222,8 @@ body {
 }
 .yz-toc-link:hover { color: var(--page-fg); }
 .yz-toc-link[aria-current="true"] {
-  color: var(--page-blue);
-  border-left-color: var(--page-blue);
+  color: var(--page-accent);
+  border-left-color: var(--page-accent);
   font-weight: 600;
 }
 /* 窄屏(手机/邮件预览宽度):大纲移到正文上方,不再占侧栏 */
@@ -297,7 +323,7 @@ input[type="checkbox"] { margin-right: 0.35em; }
   color: var(--page-fg); background: #fff;
   font-size: 0.95em; line-height: 1.6; text-decoration: none;
 }
-.yz-attachment-icon { width: 1.1em; height: 1.1em; flex-shrink: 0; color: var(--page-blue); }
+.yz-attachment-icon { width: 1.1em; height: 1.1em; flex-shrink: 0; color: var(--page-accent); }
 .yz-attachment-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .yz-math-block {
   border: 1px solid var(--page-border);
@@ -332,11 +358,16 @@ input[type="checkbox"] { margin-right: 0.35em; }
   .yz-layout { display: block !important; max-width: none !important; padding: 0 !important; }
   .yz-content { max-width: none !important; }
   .yz-toc { display: none !important; }
+  /* inlineStyles 给每个 pre 写了行内 white-space: pre / overflow-x: auto,行内样式会压过这里的
+     普通声明 —— 不加 !important 打印时仍不折行,WebView2 PrintToPdf 还会把横向滚动条印进 PDF。
+     overflow-wrap: anywhere 兜住超长无空格串(URL / 长标识符),pre-wrap 本身只在空白处折。 */
   pre {
-    white-space: pre-wrap;
-    overflow: visible;
+    white-space: pre-wrap !important;
+    overflow: visible !important;
+    overflow-wrap: anywhere;
     break-inside: avoid;
   }
+  .yz-mmd-svg { overflow: visible; }
   table {
     width: 100%;
     table-layout: fixed;
@@ -824,9 +855,15 @@ export async function buildExportHtml(opts: ExportHtmlOptions): Promise<string> 
   }
   if (opts.pdfBookmarks && includeOutline) injectPdfBookmarkMarkers(doc.body);
   const codeTheme = codeThemeOf(opts.codeTheme ?? "yanzhi");
-  const content = inlineStyles(doc.body.innerHTML, { codeBackground: codeTheme.background });
+  const accent = resolveExportAccent(opts);
+  const content = inlineStyles(doc.body.innerHTML, {
+    codeBackground: codeTheme.background,
+    accent,
+  });
   const titleAlignCss = opts.titleAlign === "center" ? "\n.yz-doc-title { text-align: center; }" : "";
-  const styles = `${PAGE_STYLE}${titleAlignCss}${codeTheme.css}${hasMath ? await embeddedKatexCss() : ""}`;
+  // 大纲当前项 / 附件图标跟主色走(编辑器同用 --primary);追加在 PAGE_STYLE 之后覆盖默认蓝
+  const accentCss = accent ? `:root {--page-accent: ${accent.primary};}` : "";
+  const styles = `${PAGE_STYLE}${titleAlignCss}${accentCss}${codeTheme.css}${hasMath ? await embeddedKatexCss() : ""}`;
   const layout = toc.count
     ? `<div class="yz-layout">${toc.html}<article class="yz-content">${content}</article></div>`
     : `<div class="yz-layout yz-layout-solo"><article class="yz-content">${content}</article></div>`;

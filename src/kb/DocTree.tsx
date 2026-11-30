@@ -6,6 +6,7 @@ import {
   CircleAlert,
   CheckSquare2,
   Copy,
+  CopyPlus,
   FileText,
   FoldVertical,
   FolderOpen,
@@ -101,6 +102,8 @@ interface DocTreeProps {
   canCopyWikiRef: (rel: string) => boolean;
   /** 复制双链引用:只写系统剪贴板,不读正文、不插入编辑器 */
   onCopyWikiRef: (rel: string) => void | Promise<void>;
+  /** 创建副本(右键):同目录落一份「<标题> 副本」,正文取当前内容 */
+  onDuplicateDoc: (rel: string) => void;
   /** 外部预置搜索词,透传 SearchBox(失效双链「搜索同名文档」) */
   searchPreset?: { term: string; seq: number } | null;
   onRebuildIndex: () => void;
@@ -380,6 +383,7 @@ function TreeRow({
   onRevealEntry,
   canCopyWikiRef,
   onCopyWikiRef,
+  onDuplicateDoc,
   onCreateDoc,
   onCreateFolder,
   onRenameEntry,
@@ -419,6 +423,8 @@ function TreeRow({
   onRevealEntry: (rel: string) => void;
   canCopyWikiRef: (rel: string) => boolean;
   onCopyWikiRef: (rel: string) => void | Promise<void>;
+  /** 创建副本:同目录落「<标题> 副本」,创建后由 hook 打开 */
+  onDuplicateDoc: (rel: string) => void;
   onCreateDoc: (folderRel: string, title: string) => void;
   onCreateFolder: (folderRel: string, name: string) => void;
   onRenameEntry: (rel: string, name: string) => void;
@@ -756,6 +762,11 @@ function TreeRow({
           <ContextMenuItem onClick={() => onBeginRename(node.path)}>
             <PenLine /> 重命名
           </ContextMenuItem>
+          {!node.isDir && (
+            <ContextMenuItem onClick={() => onDuplicateDoc(node.path)}>
+              <CopyPlus /> 创建副本
+            </ContextMenuItem>
+          )}
           {(() => {
             // 批量选择有勾选时,这对入口整体切换为批量语义,不再出第二份重复项
             const batch = selectionMode && selectedPaths.size > 0;
@@ -843,6 +854,7 @@ function TreeRow({
               onRevealEntry={onRevealEntry}
               canCopyWikiRef={canCopyWikiRef}
               onCopyWikiRef={onCopyWikiRef}
+              onDuplicateDoc={onDuplicateDoc}
               onCreateDoc={onCreateDoc}
               onCreateFolder={onCreateFolder}
               onRenameEntry={onRenameEntry}
@@ -887,6 +899,7 @@ export function DocTree({
   recentDocs,
   canCopyWikiRef,
   onCopyWikiRef,
+  onDuplicateDoc,
   searchPreset,
   onRebuildIndex,
   onOpenTrash,
@@ -1507,6 +1520,7 @@ export function DocTree({
                   onRevealEntry={onRevealEntry}
                   canCopyWikiRef={canCopyWikiRef}
                   onCopyWikiRef={onCopyWikiRef}
+                  onDuplicateDoc={onDuplicateDoc}
                   onCreateDoc={onCreateDoc}
                   onCreateFolder={(folder, name) => void handleCreateFolder(folder, name)}
                   onRenameEntry={onRenameEntry}

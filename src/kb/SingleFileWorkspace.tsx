@@ -43,7 +43,6 @@ import {
 import type { Editor } from "@tiptap/react";
 import type { MutableRefObject } from "react";
 import { YanzhiEditor } from "../editor/YanzhiEditor";
-import { SourceModeToggle } from "../editor/SourceModeToggle";
 import { EDITOR_COLUMN_CLASS } from "../editor/layout";
 import { TocPanel } from "../editor/panel/TocPanel";
 import type { MarkdownSourceOutlineController } from "../editor/source-mode/MarkdownSourceEditor";
@@ -82,8 +81,6 @@ interface SingleFileWorkspaceProps {
   onCodeLanguageUsed: (language: string) => void;
   /** 导出当前文档(DOCX) */
   onExportDocx?: () => void;
-  /** 导出当前文档(Markdown),与知识库模式右键菜单保持一致 */
-  onExportMd?: () => void;
   /** 导出当前文档(离线 HTML),与知识库模式右键菜单保持一致 */
   onExportHtml?: () => void;
   onExportPdf?: () => void;
@@ -170,7 +167,8 @@ export function SingleFileWorkspace(props: SingleFileWorkspaceProps) {
           <section className="shell-panel border-border-subtle bg-editor flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border shadow-[0_14px_40px_-22px_color-mix(in_oklab,var(--foreground)_32%,transparent)]">
             {!props.focusMode && (
               <header className="w-full shrink-0 px-6 pt-4 pb-3">
-                {/* 单行:身份条/源码切换 + 主操作;低频动作收进「更多」。
+                {/* 单行:身份条 + 主操作;低频动作收进「更多」。
+                    源码切换只在底部状态栏(与知识库模式同口径),顶部不再重复。
                     标题已移入正文同一滚动列(docHeader),与知识库编辑区同布局。 */}
                 <div className={`mx-auto flex w-full ${EDITOR_COLUMN_CLASS} items-center gap-3 px-16`}>
                   <div className="flex min-w-0 flex-1 items-center gap-2 text-[11px]">
@@ -242,7 +240,6 @@ export function SingleFileWorkspace(props: SingleFileWorkspaceProps) {
                     >
                       {single.filePath || "尚未保存到磁盘"}
                     </span>
-                    <SourceModeToggle active={props.sourceMode} onToggle={props.onToggleSource} />
                   </div>
 
                   <div className="flex shrink-0 items-center gap-1">
@@ -357,7 +354,6 @@ export function SingleFileWorkspace(props: SingleFileWorkspaceProps) {
               shortcuts={props.shortcuts}
               codeLanguageRecents={props.codeLanguageRecents}
               onCodeLanguageUsed={props.onCodeLanguageUsed}
-              onExportMd={props.onExportMd}
               onExportHtml={props.onExportHtml}
               onExportDocx={props.onExportDocx}
               onExportPdf={props.onExportPdf}

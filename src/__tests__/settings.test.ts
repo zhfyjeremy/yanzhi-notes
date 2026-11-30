@@ -7,6 +7,7 @@ import {
   SIDEBAR_WIDTH_MAX,
   SIDEBAR_WIDTH_MIN,
   accentPresetOf,
+  accentVarsOf,
   applyTheme,
   DESK_PRESETS,
   deskPresetOf,
@@ -53,6 +54,20 @@ describe("settings 解析(PRD §8)", () => {
     expect(accentPresetOf("nope").id).toBe(DEFAULT_ACCENT);
     expect(accentPresetOf(undefined).id).toBe(DEFAULT_ACCENT);
     expect(DEFAULT_ACCENT).toBe("green");
+  });
+
+  it("accentVarsOf:预设按明暗取变体,自定义 hex 走 customAccent(无 --link),未知 id 回默认苔绿", () => {
+    const greenLight = accentVarsOf("green", null, false);
+    const greenDark = accentVarsOf("green", null, true);
+    expect(greenLight["--primary"]).toBe("hsl(152 62% 36%)");
+    expect(greenLight["--link"]).toBe("hsl(152 62% 30%)");
+    expect(greenDark["--primary"]).toBe("hsl(152 58% 50%)");
+    expect(accentVarsOf("nope", null, false)["--primary"]).toBe(greenLight["--primary"]);
+    expect(accentVarsOf("violet", null, false)["--primary"]).toBe(accentPresetOf("violet").light["--primary"]);
+    const custom = accentVarsOf("green", "#2e8b57", false);
+    expect(custom["--primary"]).toMatch(/^hsl\(/);
+    expect(custom["--primary"]).not.toBe(greenLight["--primary"]);
+    expect(custom["--link"]).toBeUndefined();
   });
   it("卡片边框/图片压缩:布尔直读,缺失或异型回 true", () => {
     expect(parseSettings('{"cardBorder":false,"imageCompress":false}')).toEqual({

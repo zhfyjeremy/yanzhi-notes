@@ -203,6 +203,7 @@ struct ViewMenuHandles {
     save_single_to_kb: Option<IconItem>,
     /// 知识库专用项:单文件态变灰
     import_md: Option<IconItem>,
+    export_md: Option<IconItem>,
     graph: Option<IconItem>,
     /// 「保存」文案随模式变(单文件=保存 / 知识库=立即保存)
     save_doc: Option<PlainItem>,
@@ -397,7 +398,7 @@ fn build_app_menu(app: &tauri::AppHandle) -> tauri::Result<()> {
         app,
         "yz_export_md",
         "导出 Markdown…",
-        true,
+        !single,
         Some(NativeIcon::Share),
         None::<&str>,
     )?;
@@ -696,6 +697,7 @@ fn build_app_menu(app: &tauri::AppHandle) -> tauri::Result<()> {
             close_single: Some(close_single),
             save_single_to_kb: Some(save_single_to_kb),
             import_md: Some(import_md),
+            export_md: Some(export_md),
             graph: Some(graph),
             save_doc: Some(save_doc),
             close_tab: Some(close_tab),
@@ -918,6 +920,9 @@ fn apply_view_flags_to_menu(app: &tauri::AppHandle, flags: ViewFlagsInner) {
         let _ = i.set_enabled(single);
     }
     if let Some(i) = &h.import_md {
+        let _ = i.set_enabled(!single);
+    }
+    if let Some(i) = &h.export_md {
         let _ = i.set_enabled(!single);
     }
     if let Some(i) = &h.graph {

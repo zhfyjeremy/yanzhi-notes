@@ -45,6 +45,7 @@ function treeProps(collapsed: Set<string>, iconMap = new Map<string, string>()) 
         recentDocs: [],
         canCopyWikiRef: () => true,
         onCopyWikiRef: () => undefined,
+        onDuplicateDoc: () => undefined,
         onRebuildIndex: () => undefined,
         onOpenTrash: () => undefined,
         onOpenMarkdownFile: () => undefined,
