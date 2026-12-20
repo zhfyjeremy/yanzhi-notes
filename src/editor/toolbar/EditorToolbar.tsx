@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { forwardRef, useState } from "react";
 import type { Editor } from "@tiptap/react";
 import { useEditorState } from "@tiptap/react";
 import type { Selection } from "@tiptap/pm/state";
@@ -43,6 +43,7 @@ import {
 import { FONT_COLORS } from "../extensions/font-color";
 import { copyPlainText, copyRichText } from "../clipboard";
 import { markdownForRange } from "../copy-markdown";
+import { TableSizePicker } from "../table-size-picker";
 import { applyLinkAtSelection } from "../apply-link";
 import { cn } from "@/lib/utils";
 
@@ -69,26 +70,25 @@ function Divider() {
   return <div className="bg-border-subtle mx-0.5 h-4 w-px shrink-0" />;
 }
 
-interface ToolButtonProps {
+type ToolButtonProps = React.ComponentPropsWithoutRef<"button"> & {
   title: string;
   active?: boolean;
-  disabled?: boolean;
   onClick: () => void;
-  className?: string;
-  children: React.ReactNode;
-}
+};
 
-function ToolButton({
-  title,
-  active,
-  disabled,
-  onClick,
-  className,
-  children,
-}: ToolButtonProps) {
+/**
+ * forwardRef:PopoverTrigger asChild → ToolButton 时 radix 要往 DOM 挂 popper anchor ref。
+ * ref 必须经 Hint 合并(Hint 会把收到的 ref 克隆到 children 上,覆盖 Button 上的 ref),
+ * 直接写 <Button ref={ref}> 会被 Hint 的 cloneElement 覆盖为 null,弹层定位即失效。
+ */
+const ToolButton = forwardRef<HTMLButtonElement, ToolButtonProps>(function ToolButton(
+  { title, active, disabled, onClick, className, children, ...rest },
+  ref,
+) {
   return (
-    <Hint label={title}>
+    <Hint ref={ref} label={title}>
       <Button
+        {...rest}
         variant="ghost"
         size="icon"
         disabled={disabled}
@@ -104,7 +104,8 @@ function ToolButton({
       </Button>
     </Hint>
   );
-}
+});
+ToolButton.displayName = "ToolButton";
 
 export function EditorToolbar({
   editor,
@@ -148,6 +149,9 @@ export function EditorToolbar({
   const snapshotMenuSelection = (open: boolean) => {
     if (open) setMenuSelection(editor.state.selection);
   };
+
+  // 表格网格选择弹层;选完行列立即插入并收起
+  const [tablePickerOpen, setTablePickerOpen] = useState(false);
 
   const restoreEditorFocus = (e: Event) => {
     e.preventDefault();
@@ -407,14 +411,21 @@ export function EditorToolbar({
       <ToolButton title="分割线" className="yz-toolbar-hide-cozy" onClick={() => editor.chain().focus().setHorizontalRule().run()}>
         <Minus className="size-4" />
       </ToolButton>
-      <ToolButton
-        title="表格"
-        className="yz-toolbar-hide-compact"
-        active={state.table}
-        onClick={() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}
-      >
-        <Table className="size-4" />
-      </ToolButton>
+      <Popover open={tablePickerOpen} onOpenChange={setTablePickerOpen}>
+        <PopoverTrigger asChild>
+          <ToolButton title="表格" className="yz-toolbar-hide-compact" active={state.table} onClick={() => {}}>
+            <Table className="size-4" />
+          </ToolButton>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-auto p-0" onCloseAutoFocus={restoreEditorFocus}>
+          <TableSizePicker
+            onPick={(rows, cols) => {
+              editor.chain().focus().insertTable({ rows, cols, withHeaderRow: true }).run();
+              setTablePickerOpen(false);
+            }}
+          />
+        </PopoverContent>
+      </Popover>
 
       <Divider />
 
