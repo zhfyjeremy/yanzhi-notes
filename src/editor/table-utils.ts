@@ -297,19 +297,34 @@ export function insertTableAxis(
 
   let tr = editor.state.tr;
   for (let i = 0; i < n; i++) {
-    const table = tr.doc.nodeAt(anchor.tablePos);
-    if (!table || table.type.spec.tableRole !== "table") return false;
-    const map = TableMap.get(table);
-    const rect = {
-      map,
-      tableStart: anchor.tablePos + 1,
-      table,
-      left: 0,
-      right: map.width,
-      top: 0,
-      bottom: map.height,
-    };
-    tr = axis === "row" ? addRow(tr, rect, base + i) : addColumn(tr, rect, base + i);
+    if (axis === "row") {
+      // addRow 按传入 table 现算插入位置、不做映射,必须每轮重读最新表
+      const table = tr.doc.nodeAt(anchor.tablePos);
+      if (!table || table.type.spec.tableRole !== "table") return false;
+      const map = TableMap.get(table);
+      const rect = {
+        map,
+        tableStart: anchor.tablePos + 1,
+        table,
+        left: 0,
+        right: map.width,
+        top: 0,
+        bottom: map.height,
+      };
+      tr = addRow(tr, rect, base + i);
+    } else {
+      // addColumn 内部用 tr.mapping.map 映射坐标,必须复用改前快照和同一下标,
+      // 让映射自己跨轮平移;每轮重读 tr.doc 会二次映射,第 2 列起抛 RangeError
+      tr = addColumn(tr, {
+        map: map0,
+        tableStart: anchor.tablePos + 1,
+        table: table0,
+        left: 0,
+        right: map0.width,
+        top: 0,
+        bottom: map0.height,
+      }, base);
+    }
   }
   if (!tr.docChanged) return false;
   editor.view.dispatch(tr.scrollIntoView());

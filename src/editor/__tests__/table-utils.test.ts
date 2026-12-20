@@ -237,6 +237,24 @@ describe("applyTableStructure", () => {
     expect(insertTableAxis(editor, anchor, 99, "column", "after")).toBe(false);
     editor.destroy();
   });
+
+  it("批量插入多列(左/右侧)", () => {
+    const editor = makeEditor();
+    const cells = cellPositions(editor);
+    focusCell(editor, cells[2]); // 体行第 1 列
+    const anchor = toStructureAnchor(getTableContext(editor.state)!);
+
+    expect(insertTableAxis(editor, anchor, 3, "column", "after")).toBe(true);
+    const after = editor.state.doc.nodeAt(anchor.tablePos);
+    expect(after?.firstChild?.childCount).toBe(anchor.cols + 3);
+    expect(after?.childCount).toBe(anchor.rows); // 每行都补了格,不产生错位
+
+    expect(insertTableAxis(editor, anchor, 2, "column", "before")).toBe(true);
+    const before = editor.state.doc.nodeAt(anchor.tablePos);
+    expect(before?.firstChild?.childCount).toBe(anchor.cols + 5);
+    expect(before?.childCount).toBe(anchor.rows);
+    editor.destroy();
+  });
 });
 
 describe("tableContextAtPos", () => {
