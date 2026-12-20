@@ -2660,26 +2660,26 @@ function App() {
         <button
           type="button"
           aria-label="更改文档图标"
-          className="hover:text-foreground text-muted-foreground flex size-10 shrink-0 cursor-pointer items-center justify-center outline-none focus-visible:opacity-80"
+          className="hover:text-foreground text-muted-foreground flex size-12 shrink-0 cursor-pointer items-center justify-center outline-none focus-visible:opacity-80"
           onClick={() => setTitleIconPickerOpen(true)}
         >
           {CurrentDocIcon ? (
-            <CurrentDocIcon className="size-7" data-tree-icon={currentDocIconId} />
+            <CurrentDocIcon className="size-10" data-tree-icon={currentDocIconId} />
           ) : (
-            <FileText className="size-7" />
+            <FileText className="size-10" />
           )}
         </button>
       </Hint>
       <div className="relative min-w-[4ch] flex-1">
         <span
           aria-hidden
-          className="invisible block max-w-full truncate text-3xl leading-snug font-semibold tracking-[-0.03em] whitespace-pre"
+          className="yz-doc-title invisible block max-w-full truncate leading-snug font-semibold tracking-[-0.03em] whitespace-pre"
         >
           {title || "未命名文档"}
         </span>
         <input
           aria-label="文档标题"
-          className="absolute inset-0 w-full bg-transparent text-3xl leading-snug font-semibold tracking-[-0.03em] outline-none placeholder:text-muted-foreground/45"
+          className="yz-doc-title absolute inset-0 w-full bg-transparent leading-snug font-semibold tracking-[-0.03em] outline-none placeholder:text-muted-foreground/45"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           onBlur={() => void commitTitleRename()}

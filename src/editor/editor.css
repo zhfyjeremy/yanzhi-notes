@@ -765,7 +765,60 @@
   line-height: 1.2;
   color: var(--muted-foreground);
   user-select: none;
-  pointer-events: none;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.yz-editor-doc .yz-heading-badge:hover {
+  border-color: color-mix(in oklab, var(--primary) 32%, transparent);
+  background: color-mix(in oklab, var(--primary) 8%, var(--muted));
+  color: var(--primary);
+}
+
+.yz-heading-menu {
+  position: fixed;
+  z-index: 60;
+  min-width: 7rem;
+  padding: 4px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md, 8px);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: 0 12px 32px -16px color-mix(in oklab, var(--foreground) 34%, transparent);
+}
+
+.yz-heading-menu-item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: calc(var(--radius-md, 8px) - 3px);
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+}
+
+.yz-heading-menu-item:hover,
+.yz-heading-menu-item:focus-visible {
+  background: color-mix(in oklab, var(--foreground) 5%, transparent);
+  outline: none;
+}
+
+.yz-heading-menu-item[data-active="true"] {
+  background: var(--selection);
+  color: var(--foreground);
+}
+
+.yz-heading-menu-tag {
+  color: var(--muted-foreground);
+  font-family: var(--font-mono, ui-monospace, "SF Mono", Menlo, monospace);
+  font-size: 10px;
 }
 
 /* 图片加载失败(Typora 式):破图图标 + 图片地址(md 原文);

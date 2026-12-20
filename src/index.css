@@ -386,6 +386,11 @@ body {
   background-size: auto, auto;
 }
 
+/* 文件名标题:跟随正文字号缩放,并保持明显大于正文 h1(1.9em) */
+.yz-doc-title {
+  font-size: calc(var(--editor-font-size, 16px) * 2.55);
+}
+
 /* 欢迎页「砚沿」:双环出血挂在右上角,极低对比,只给台面一个视觉锚点 */
 .welcome-stage {
   position: relative;
