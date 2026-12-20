@@ -51,6 +51,7 @@ import {
 import type { AiSession } from "@/ai/useAiSession";
 import { isTauriEnv } from "@/kb/backend";
 import { pickSlashImage } from "../slash-command";
+import { TableSizePicker } from "../table-size-picker";
 
 /**
  * 文档右键菜单(统一入口):
@@ -120,6 +121,8 @@ export function EditorContextMenu({
    * 实时选区不可信 → 右键时把范围存下来,菜单动作一律按它执行。
    */
   const [ctxTarget, setCtxTarget] = useState<CtxRange>({ from: 1, to: 1 });
+  // 受控 open:表格网格插入后要立刻关菜单(网格不是 MenuItem,不会触发 select 关闭)
+  const [menuOpen, setMenuOpen] = useState(false);
   /**
    * 右键按下瞬间的选区:浏览器的右键 mousedown 可能先把选区收成光标,
    * 等 contextmenu 时就看不出"右键是否落在选区内" → 在 capture 阶段先记一份。
@@ -243,7 +246,7 @@ export function EditorContextMenu({
   };
 
   return (
-    <ContextMenu>
+    <ContextMenu open={menuOpen} onOpenChange={setMenuOpen}>
       <ContextMenuTrigger asChild onContextMenu={onContextMenu}>
         {children}
       </ContextMenuTrigger>
@@ -344,10 +347,20 @@ export function EditorContextMenu({
               <ImageIcon />
               图片
             </ContextMenuItem>
-            <ContextMenuItem onSelect={() => act().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}>
-              <Table />
-              表格
-            </ContextMenuItem>
+            <ContextMenuSub>
+              <ContextMenuSubTrigger>
+                <Table />
+                表格
+              </ContextMenuSubTrigger>
+              <ContextMenuSubContent className="w-auto">
+                <TableSizePicker
+                  onPick={(rows, cols) => {
+                    act().insertTable({ rows, cols, withHeaderRow: true }).run();
+                    setMenuOpen(false);
+                  }}
+                />
+              </ContextMenuSubContent>
+            </ContextMenuSub>
             <ContextMenuItem onSelect={() => act().toggleCodeBlock().run()}>
               <Code2 />
               代码块

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COMMANDS, buildSlashMenuNodes } from "../index";
+import { COMMANDS, TABLE_COMMAND, buildSlashMenuNodes } from "../index";
 import {
   flattenSlashMenuNodes,
   type SlashCommandDef,
@@ -41,5 +41,17 @@ describe("斜杠菜单二级分组", () => {
     const h1 = COMMANDS.find((item) => item.label === "标题 1") as SlashCommandDef;
     const nodes = buildSlashMenuNodes([h1], "h1");
     expect(nodes).toEqual([{ kind: "item", item: h1 }]);
+  });
+
+  it("表格命令收进网格二级菜单,搜索过滤时也不平铺为叶子", () => {
+    const nodes = buildSlashMenuNodes(COMMANDS, "");
+    const table = nodes.find((node) => node.kind === "table");
+    expect(table).toMatchObject({ kind: "table", id: "table-pick", label: "表格" });
+    // 键盘兜底:网格二级的默认插入命令仍是叶子命令表里的 TABLE_COMMAND
+    expect(COMMANDS).toContain(TABLE_COMMAND);
+
+    // 真实调用链里 filterCommands 先过滤,这里直接传过滤后的结果验证映射
+    const filtered = buildSlashMenuNodes([TABLE_COMMAND], "表格");
+    expect(filtered).toMatchObject([{ kind: "table", id: "table-pick", label: "表格" }]);
   });
 });

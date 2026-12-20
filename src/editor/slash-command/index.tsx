@@ -46,7 +46,9 @@ import {
   type SlashCommandDef,
   type SlashMenuNode,
   type SlashSubmenuDef,
+  TABLE_SUBMENU_ID,
 } from "./SlashMenu";
+import { TABLE_SIZE_MIN } from "../table-size-picker";
 
 /**
  * 斜杠 `/` 插入面板(PRD §4.2):输入 `/` 唤起模糊搜索菜单。
@@ -180,6 +182,24 @@ const DATE_TIME_COMMANDS: SlashCommandDef[] = [
   },
 ];
 
+/**
+ * 表格命令:鼠标在 SlashMenu 的网格二级拖选行列(最多 10 x 10),
+ * 键盘 Enter 在网格打开时按默认 4 x 4 插入;buildSlashMenuNodes 把它特殊成 table 节点。
+ */
+export const TABLE_COMMAND: SlashCommandDef = {
+  group: "卡片",
+  label: "表格",
+  icon: Table,
+  keywords: ["table", "biaoge"],
+  action: (editor, range) =>
+    editor
+      .chain()
+      .focus()
+      .deleteRange(range)
+      .insertTable({ rows: TABLE_SIZE_MIN, cols: TABLE_SIZE_MIN, withHeaderRow: true })
+      .run(),
+};
+
 export const COMMANDS: SlashCommandDef[] = [
   callout("info", "信息提示", Info, "xinxi"),
   callout("success", "成功提示", CircleCheck, "chenggong"),
@@ -306,19 +326,7 @@ export const COMMANDS: SlashCommandDef[] = [
       attachmentPicker?.(editor);
     },
   },
-  {
-    group: "卡片",
-    label: "表格",
-    icon: Table,
-    keywords: ["table", "biaoge"],
-    action: (editor, range) =>
-      editor
-        .chain()
-        .focus()
-        .deleteRange(range)
-        .insertTable({ rows: 3, cols: 3, withHeaderRow: true })
-        .run(),
-  },
+  TABLE_COMMAND,
   {
     group: "卡片",
     label: "分割线",
@@ -404,8 +412,20 @@ const SUBMENUS: (Omit<SlashSubmenuDef, "children"> & {
   },
 ];
 
+function tableNode(item: SlashCommandDef): SlashMenuNode {
+  return {
+    kind: "table",
+    id: TABLE_SUBMENU_ID,
+    group: item.group,
+    label: item.label,
+    icon: item.icon,
+  };
+}
+
 export function buildSlashMenuNodes(items: SlashCommandDef[], query: string): SlashMenuNode[] {
-  if (query.trim()) return items.map((item) => ({ kind: "item", item }));
+  // 表格无论是否过滤都收进网格二级菜单,不作为叶子命令平铺
+  if (query.trim())
+    return items.map((item) => (item === TABLE_COMMAND ? tableNode(item) : { kind: "item", item }));
 
   const submenuByItem = new Map<SlashCommandDef, (typeof SUBMENUS)[number]>();
   for (const item of items) {
@@ -416,6 +436,10 @@ export function buildSlashMenuNodes(items: SlashCommandDef[], query: string): Sl
   const emitted = new Set<string>();
   const nodes: SlashMenuNode[] = [];
   for (const item of items) {
+    if (item === TABLE_COMMAND) {
+      nodes.push(tableNode(item));
+      continue;
+    }
     const submenu = submenuByItem.get(item);
     if (!submenu) {
       nodes.push({ kind: "item", item });
@@ -445,6 +469,8 @@ interface MenuState {
   props: SuggestionProps<SlashCommandDef>;
   /** 鼠标点击项执行后收起菜单 */
   pick: (item: SlashCommandDef) => void;
+  /** 表格网格选定行列后插入并收起菜单 */
+  pickTable: (rows: number, cols: number) => void;
   openCategoryById: (id: string, rootIndex: number) => void;
   closeCategory: (id?: string) => void;
   hoverIndex: (index: number, scope: "root" | "child") => void;
@@ -475,6 +501,7 @@ function renderMenu(state: MenuState) {
       selectedRootIndex={state.selectedRootIndex}
       openCategory={state.openCategory}
       onPick={state.pick}
+      onTablePick={state.pickTable}
       onOpenCategory={state.openCategoryById}
       onCloseCategory={state.closeCategory}
       onHoverIndex={state.hoverIndex}
@@ -491,7 +518,8 @@ function navigationNodes(state: MenuState): SlashMenuNode[] {
     (node): node is { kind: "submenu" } & SlashSubmenuDef =>
       node.kind === "submenu" && node.id === state.openCategory,
   );
-  return category ? category.children.map((item) => ({ kind: "item", item }) as const) : nodes;
+  // 表格网格二级没有可导航子项:方向键在 handleMenuKeyDown 里空保护
+  return category ? category.children.map((item) => ({ kind: "item", item }) as const) : [];
 }
 
 function handleMenuKeyDown(state: MenuState, event: { key: string }): boolean {
@@ -505,21 +533,24 @@ function handleMenuKeyDown(state: MenuState, event: { key: string }): boolean {
     state.closeCategory();
     return true;
   }
-  if (event.key === "ArrowUp") {
-    state.selectedIndex = (state.selectedIndex - 1 + nodes.length) % nodes.length;
+  if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+    if (!nodes.length) return true; // 表格网格二级无子项,吞掉方向键
+    const delta = event.key === "ArrowUp" ? -1 : 1;
+    state.selectedIndex = (state.selectedIndex + delta + nodes.length) % nodes.length;
     renderMenu(state);
     return true;
   }
-  if (event.key === "ArrowDown") {
-    state.selectedIndex = (state.selectedIndex + 1) % nodes.length;
-    renderMenu(state);
+
+  // 网格二级打开时 Enter 按默认 4 x 4 插入(键盘用户不开网格也能插表)
+  if (event.key === "Enter" && !nodes.length && state.openCategory === TABLE_SUBMENU_ID) {
+    if (state.items.includes(TABLE_COMMAND)) state.pick(TABLE_COMMAND);
     return true;
   }
 
   const current = nodes[state.selectedIndex];
   if (
     (event.key === "ArrowRight" || event.key === "Enter") &&
-    current?.kind === "submenu"
+    (current?.kind === "submenu" || current?.kind === "table")
   ) {
     state.openCategoryById(current.id, state.selectedIndex);
     return true;
@@ -587,6 +618,16 @@ export const SlashMenuExtension = Extension.create<{
             if (state) item.action(state.props.editor, state.props.range);
             destroy();
           };
+          const pickTable = (rows: number, cols: number) => {
+            if (!state) return;
+            state.props.editor
+              .chain()
+              .focus()
+              .deleteRange(state.props.range)
+              .insertTable({ rows, cols, withHeaderRow: true })
+              .run();
+            destroy();
+          };
           const openCategoryById = (id: string, rootIndex: number) => {
             if (!state) return;
             if (state.openCategory === id) {
@@ -644,6 +685,7 @@ export const SlashMenuExtension = Extension.create<{
                 openCategory: null,
                 props,
                 pick,
+                pickTable,
                 openCategoryById,
                 closeCategory,
                 hoverIndex,

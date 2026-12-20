@@ -11,6 +11,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { TableSizePicker } from "../table-size-picker";
 
 /**
  * 斜杠 `/` 插入面板的菜单视图。
@@ -36,9 +37,19 @@ export interface SlashSubmenuDef {
   children: SlashCommandDef[];
 }
 
+/** 表格网格二级的固定 id;键盘 Enter 在网格打开时插入默认 4 x 4 */
+export const TABLE_SUBMENU_ID = "table-pick";
+
 export type SlashMenuNode =
   | { kind: "item"; item: SlashCommandDef }
-  | { kind: "submenu" } & SlashSubmenuDef;
+  | { kind: "submenu" } & SlashSubmenuDef
+  | {
+      kind: "table";
+      id: typeof TABLE_SUBMENU_ID;
+      group: SlashCommandDef["group"];
+      label: string;
+      icon: LucideIcon;
+    };
 
 const GROUPS = ["文本", "插入", "卡片", "AI"] as const;
 
@@ -66,6 +77,7 @@ export function SlashMenu({
   selectedRootIndex,
   openCategory,
   onPick,
+  onTablePick,
   onOpenCategory,
   onCloseCategory,
   onHoverIndex,
@@ -82,6 +94,8 @@ export function SlashMenu({
   openCategory: string | null;
   /** 鼠标点击直接执行该项(键盘 Enter 走 onMenuKeyDown) */
   onPick: (item: SlashCommandDef) => void;
+  /** 表格网格选定行列后插入;键盘 Enter 在网格打开时由 onMenuKeyDown 插默认 4 x 4 */
+  onTablePick: (rows: number, cols: number) => void;
   onOpenCategory: (id: string, rootIndex: number) => void;
   /** 只关仍打开的那个二级;id 对不上说明已经切到别的分类 */
   onCloseCategory: (id: string) => void;
@@ -175,6 +189,44 @@ export function SlashMenu({
                       <node.item.icon className="text-muted-foreground" />
                       {node.item.label}
                     </DropdownMenuItem>
+                  );
+                }
+
+                if (node.kind === "table") {
+                  return (
+                    <DropdownMenuSub
+                      key={node.id}
+                      open={openCategory === node.id}
+                      onOpenChange={(next) => {
+                        if (next) onOpenCategory(node.id, index);
+                        else onCloseCategory(node.id);
+                      }}
+                    >
+                      <DropdownMenuSubTrigger
+                        data-nav-index={index}
+                        data-selected={selected}
+                        className={selected ? "bg-hover text-foreground" : undefined}
+                        onPointerEnter={() => onOpenCategory(node.id, index)}
+                        onPointerMove={(event) => event.preventDefault()}
+                      >
+                        <node.icon className="text-muted-foreground" />
+                        {node.label}
+                      </DropdownMenuSubTrigger>
+                      <DropdownMenuSubContent
+                        data-slash-scope="child"
+                        data-slash-category={node.id}
+                        collisionPadding={8}
+                        className="w-auto"
+                        onInteractOutside={(event) => event.preventDefault()}
+                        onPointerDownOutside={(event) => event.preventDefault()}
+                        onFocusOutside={(event) => event.preventDefault()}
+                        onEscapeKeyDown={(event) => event.preventDefault()}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onFocus={keepEditorFocus}
+                      >
+                        <TableSizePicker onPick={onTablePick} />
+                      </DropdownMenuSubContent>
+                    </DropdownMenuSub>
                   );
                 }
 
