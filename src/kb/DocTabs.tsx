@@ -99,6 +99,135 @@ export function DocTabs({
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [overIndex, setOverIndex] = useState<number | null>(null);
 
+  /* 指针拖拽排序(替代 HTML5 DnD:原生文件拖放开启后页内 dragover/drop 不再派发,见 DocTree 同款说明)。
+   * 命中按各 tab 的 rect 判(不依赖 elementFromPoint,jsdom 也可测);命中 / 边缘横滚按帧合并。 */
+  const tabDragRef = useRef<{
+    index: number;
+    pointerId: number;
+    startX: number;
+    startY: number;
+    x: number;
+    y: number;
+    active: boolean;
+    frameRaf: number | null;
+  } | null>(null);
+  const overIndexRef = useRef<number | null>(null);
+  /** 拖拽收尾后压掉紧随其后的 click(松手即切换 tab);下一次 pointerdown 清零 */
+  const suppressClickRef = useRef(false);
+  const onReorderRef = useRef(onReorder);
+  onReorderRef.current = onReorder;
+
+  useEffect(() => {
+    const setOver = (next: number | null) => {
+      overIndexRef.current = next;
+      setOverIndex(next);
+    };
+    const stop = () => {
+      const d = tabDragRef.current;
+      if (d?.frameRaf != null) window.cancelAnimationFrame(d.frameRaf);
+      const strip = stripRef.current;
+      if (d && strip?.hasPointerCapture?.(d.pointerId)) strip.releasePointerCapture(d.pointerId);
+      tabDragRef.current = null;
+      document.body.classList.remove("yz-pointer-dragging");
+      if (strip) strip.style.pointerEvents = "";
+    };
+    const hitIndex = (x: number, y: number): number | null => {
+      const strip = stripRef.current;
+      if (!strip) return null;
+      for (const el of Array.from(strip.querySelectorAll<HTMLElement>("[data-tab-index]"))) {
+        const r = el.getBoundingClientRect();
+        if (x >= r.left && x <= r.right && y >= r.top - 8 && y <= r.bottom + 8) {
+          return Number(el.dataset.tabIndex);
+        }
+      }
+      return null;
+    };
+    /** 每帧一次:边缘横滚 + 命中重算(逐 pointermove 算会抖);宁慢勿跳,每帧最多 8px */
+    const frame = () => {
+      const d = tabDragRef.current;
+      const strip = stripRef.current;
+      if (!d || !d.active || !strip) return;
+      const r = strip.getBoundingClientRect();
+      const edge = 24;
+      if (d.x < r.left + edge) {
+        strip.scrollLeft -= Math.min(8, Math.max(1, Math.ceil((r.left + edge - d.x) / 3)));
+      } else if (d.x > r.right - edge) {
+        strip.scrollLeft += Math.min(8, Math.max(1, Math.ceil((d.x - (r.right - edge)) / 3)));
+      }
+      const hit = hitIndex(d.x, d.y);
+      setOver(hit != null && hit !== d.index ? hit : null);
+      d.frameRaf = window.requestAnimationFrame(frame);
+    };
+    const finish = (commit: boolean) => {
+      const d = tabDragRef.current;
+      if (!d) return;
+      stop();
+      setDragIndex(null);
+      const over = overIndexRef.current;
+      setOver(null);
+      if (!d.active) return; // 没越过阈值 = 普通点击,交给 onClick 激活 tab
+      suppressClickRef.current = true; // 拖拽后的 pointerup 仍会派发 click,由 window 捕获阶段拦掉
+      if (commit && over != null && over !== d.index) onReorderRef.current(d.index, over);
+    };
+    const onMove = (ev: PointerEvent) => {
+      const d = tabDragRef.current;
+      if (!d) return;
+      d.x = ev.clientX;
+      d.y = ev.clientY;
+      if (!d.active) {
+        // 4px 阈值:手抖不算拖
+        if (Math.hypot(ev.clientX - d.startX, ev.clientY - d.startY) < 4) return;
+        d.active = true;
+        // 同 DocTree:强制抓手光标 + 禁选中,条带关掉 pointer-events 压掉 hover
+        document.body.classList.add("yz-pointer-dragging");
+        if (stripRef.current) stripRef.current.style.pointerEvents = "none";
+        // 现在才捕获:按下就捕获会把 click 重定向到条带,tab 的 onClick 就收不到
+        try {
+          stripRef.current?.setPointerCapture(d.pointerId);
+        } catch {
+          /* 测试环境没有活动指针 */
+        }
+        setDragIndex(d.index);
+        d.frameRaf = window.requestAnimationFrame(frame);
+      }
+    };
+    const onUp = () => finish(true);
+    const onCancel = () => finish(false);
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key !== "Escape") return;
+      ev.preventDefault();
+      finish(false);
+    };
+    // 只压「紧随其后」的那一次 click:新的按下即清零
+    const onClickCapture = (ev: MouseEvent) => {
+      if (!suppressClickRef.current) return;
+      suppressClickRef.current = false;
+      ev.preventDefault();
+      ev.stopPropagation();
+    };
+    const onDownCapture = () => {
+      suppressClickRef.current = false;
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("click", onClickCapture, true);
+    window.addEventListener("pointerdown", onDownCapture, true);
+    return () => {
+      stop();
+      suppressClickRef.current = false;
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("click", onClickCapture, true);
+      window.removeEventListener("pointerdown", onDownCapture, true);
+    };
+    // 回调只经 ref 取值,不依赖渲染期变量;监听挂一次即可
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // tab 被下拉列表/目录树/快捷键激活,或开库恢复标签页时,横向滚到完全可见。
   // 手动算边界而不是 scrollIntoView:inline nearest,避免意外带动页面纵向滚动。
   // 初始恢复要等一轮布局/字体加载后再补滚,否则 scrollWidth 仍旧会裁掉当前 tab。
@@ -160,27 +289,36 @@ export function DocTabs({
                   role="tab"
                   ref={active ? activeTabRef : undefined}
                   aria-selected={active}
-                  draggable
-                  onDragStart={(event) => {
-                    setDragIndex(index);
-                    event.dataTransfer.effectAllowed = "move";
-                    event.dataTransfer.setData("text/plain", tab.path);
-                  }}
-                  onDragOver={(event) => {
-                    if (dragIndex == null || dragIndex === index) return;
-                    event.preventDefault();
-                    event.dataTransfer.dropEffect = "move";
-                    setOverIndex(index);
-                  }}
-                  onDrop={(event) => {
-                    event.preventDefault();
-                    if (dragIndex != null && dragIndex !== index) onReorder(dragIndex, index);
-                    setDragIndex(null);
-                    setOverIndex(null);
-                  }}
-                  onDragEnd={() => {
-                    setDragIndex(null);
-                    setOverIndex(null);
+                  data-tab-index={index}
+                  onPointerDown={(event) => {
+                    if (event.button !== 0) return;
+                    const stale = tabDragRef.current;
+                    if (stale) {
+                      if (!stale.active) return; // 同一次按下的重复事件
+                      // 上次拖拽没收到 pointerup:视为取消,重新开始
+                      if (stale.frameRaf != null) window.cancelAnimationFrame(stale.frameRaf);
+                      tabDragRef.current = null;
+                      document.body.classList.remove("yz-pointer-dragging");
+                      if (stripRef.current) stripRef.current.style.pointerEvents = "";
+                      setDragIndex(null);
+                      overIndexRef.current = null;
+                      setOverIndex(null);
+                      suppressClickRef.current = false;
+                    }
+                    // 关闭 × 等自带点击的子元素上不发起拖拽
+                    const inner = (event.target as HTMLElement).closest("[role='button']");
+                    if (inner && inner !== event.currentTarget) return;
+                    tabDragRef.current = {
+                      index,
+                      pointerId: event.pointerId,
+                      startX: event.clientX,
+                      startY: event.clientY,
+                      x: event.clientX,
+                      y: event.clientY,
+                      active: false,
+                      frameRaf: null,
+                    };
+                    // 注意:这里不能 setPointerCapture(会把 click 重定向到条带);拖起来后 onMove 再挂
                   }}
                   onClick={() => onActivate(tab.id)}
                   onAuxClick={(event) => {

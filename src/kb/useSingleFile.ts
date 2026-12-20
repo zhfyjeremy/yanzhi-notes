@@ -12,8 +12,8 @@ export type SingleFileSaveState = "saved" | "dirty" | "saving" | "error";
 const SELF_WRITE_QUIET_MS = 1500;
 const DRAFT_SAVE_MS = 1000;
 
-const baseName = (path: string): string => path.split(/[\\/]/).pop() ?? path;
-const parentPath = (path: string): string =>
+export const baseName = (path: string): string => path.split(/[\\/]/).pop() ?? path;
+export const parentPath = (path: string): string =>
   path.includes("/") || path.includes("\\")
     ? path.replace(/[\\/][^\\/]+$/, "")
     : "";
@@ -87,6 +87,8 @@ export function useSingleFile() {
     (md: string) => (srcMapRef.current.size ? rewriteSingleAssetTargets(md, srcMapRef.current) : md),
     [],
   );
+  /** 单条引用的「旧→新」换算;DOCX 导出走 PM 树(仍是旧引用),不能靠 applySrcMap 改 md */
+  const mapAssetSrc = useCallback((src: string) => srcMapRef.current.get(src) ?? src, []);
 
   const refreshRecent = useCallback(async () => {
     try {
@@ -546,6 +548,7 @@ export function useSingleFile() {
     importAttachmentsFromPicker,
     openAttachment,
     readAssetBase64,
+    mapAssetSrc,
     listUnreferencedAssets,
     deleteUnreferencedAssets,
   };

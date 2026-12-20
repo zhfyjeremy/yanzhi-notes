@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { assetRelPosix, isExternalSrc, setAssetResolver, resolveRenderSrc } from "../asset-src";
+import { assetRelPosix, isExternalSrc, isExportAssetRel, setAssetResolver, resolveRenderSrc } from "../asset-src";
 import { kbBackend } from "../backend";
 
 describe("assetRelPosix(相对引用 → 库内相对路径)", () => {
@@ -19,6 +19,26 @@ describe("assetRelPosix(相对引用 → 库内相对路径)", () => {
     expect(assetRelPosix("a.md", "https://x/y.png")).toBeNull();
     expect(assetRelPosix("a.md", "data:image/png;base64,xx")).toBeNull();
     expect(assetRelPosix("a.md", "/placeholder.svg")).toBeNull();
+  });
+});
+
+describe("isExportAssetRel(DOCX 导出的本地资源白名单)", () => {
+  it("kb:只认 assets 目录段,文档旁的裸文件不嵌", () => {
+    expect(isExportAssetRel("随笔/assets/a.png", "kb")).toBe(true);
+    expect(isExportAssetRel("assets/a.png", "kb")).toBe(true);
+    expect(isExportAssetRel("随笔/b.png", "kb")).toBe(false);
+    expect(isExportAssetRel("随笔/images/a.png", "kb")).toBe(false);
+  });
+  it("single:文档目录下的相对引用都算,含「<文件名>.assets/」与裸文件", () => {
+    expect(isExportAssetRel("笔记.assets/a.png", "single")).toBe(true);
+    expect(isExportAssetRel("笔记.assets/sub/a.png", "single")).toBe(true);
+    expect(isExportAssetRel("assets/a.png", "single")).toBe(true);
+    expect(isExportAssetRel("a.png", "single")).toBe(true);
+  });
+  it("single:空路径不放行(逃出锚点的 .. 已被 assetRelPosix 折叠,不会到这里)", () => {
+    expect(isExportAssetRel("", "single")).toBe(false);
+    // 折叠后落在锚点目录内,交给后端 is_file 兜底
+    expect(assetRelPosix("a.md", "../../../etc/passwd")).toBe("etc/passwd");
   });
 });
 

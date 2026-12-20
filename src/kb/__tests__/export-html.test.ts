@@ -196,6 +196,23 @@ describe("HTML export", () => {
     expect(html.indexOf("@media print")).toBeGreaterThan(html.indexOf(".yz-layout {"));
   });
 
+  it("打印时长行折行、不出滚动条:print 规则用 !important 压过 pre 的行内 white-space / overflow", async () => {
+    const html = await buildExportHtml({
+      md: "```txt\n" + "x".repeat(200) + " https://example.com/" + "y".repeat(120) + "\n```",
+      title: "Print",
+      docRel: "notes/print-code.md",
+      readAssetBase64: async () => null,
+    });
+    // 行内样式来自 inlineStyles:不折行 + 横向滚动,正是 WebView2 PrintToPdf 把滚动条印进 PDF 的来源
+    expect(html).toMatch(/<pre[^>]*style="[^"]*white-space: pre;[^"]*overflow-x: auto;/);
+    const printBlock = html.slice(html.indexOf("@media print"));
+    expect(printBlock).toContain("white-space: pre-wrap !important;");
+    expect(printBlock).toContain("overflow: visible !important;");
+    // pre-wrap 只在空白处折,超长无空格串靠 overflow-wrap 兜底
+    expect(printBlock).toContain("overflow-wrap: anywhere;");
+    expect(printBlock).toContain(".yz-mmd-svg { overflow: visible; }");
+  });
+
   it("补文档标题:正文没有同名 H1 时在顶部加标题横幅", async () => {
     const html = await buildExportHtml({
       md: "正文内容",
@@ -306,5 +323,53 @@ describe("HTML export", () => {
     const links = Array.from(doc.querySelectorAll(".yz-toc-link")).map((l) => l.textContent);
     expect(links).toEqual(["章节一"]);
     expect(doc.querySelector("h1.yz-doc-title")).not.toBeNull();
+  });
+  it("引用块与链接跟随当前主色预设(--primary / --link),不再写死蓝色", async () => {
+    const root = document.documentElement;
+    root.style.setProperty("--primary", "#2e8b57");
+    root.style.setProperty("--link", "#256d4a");
+    try {
+      const html = await buildExportHtml({
+        md: "> 引用\n\n[链接](https://example.com)",
+        title: "Accent",
+        docRel: "notes/accent.md",
+        readAssetBase64: async () => null,
+      });
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      const quoteStyle = doc.querySelector("blockquote")?.getAttribute("style") ?? "";
+      expect(quoteStyle).toMatch(/(#2e8b57|rgb\(46, 139, 87\))/);
+      expect(quoteStyle).not.toContain("rgb(11, 113, 198)");
+      // 大纲当前项 / 附件图标的主色位随之覆盖,旧的写死蓝变量不复存在
+      expect(html).toMatch(/--page-accent:\s*(#2e8b57|rgb\(46, 139, 87\))/);
+      expect(html).not.toContain("--page-blue");
+      expect(doc.querySelector("a")?.getAttribute("style")).toMatch(/(#256d4a|rgb\(37, 109, 74\))/);
+    } finally {
+      root.style.removeProperty("--primary");
+      root.style.removeProperty("--link");
+    }
+  });
+
+  it("显式传 accent(浅色变体)时优先于文档当前值;链接色缺省沿用文档当前 --link", async () => {
+    const root = document.documentElement;
+    root.style.setProperty("--primary", "#111111");
+    root.style.setProperty("--link", "#222222");
+    try {
+      const html = await buildExportHtml({
+        md: "> 引用\n\n[链接](https://example.com)",
+        title: "Accent",
+        docRel: "notes/accent2.md",
+        readAssetBase64: async () => null,
+        accent: { primary: "#2e8b57" },
+      });
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      const quoteStyle = doc.querySelector("blockquote")?.getAttribute("style") ?? "";
+      expect(quoteStyle).toMatch(/(#2e8b57|rgb\(46, 139, 87\))/);
+      expect(quoteStyle).not.toContain("rgb(17, 17, 17)");
+      expect(html).toContain("--page-accent: #2e8b57;");
+      expect(doc.querySelector("a")?.getAttribute("style")).toMatch(/(#222222|rgb\(34, 34, 34\))/);
+    } finally {
+      root.style.removeProperty("--primary");
+      root.style.removeProperty("--link");
+    }
   });
 });

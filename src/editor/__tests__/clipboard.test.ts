@@ -45,4 +45,23 @@ describe("inlineStyles(复制为 HTML 的内联样式注入)", () => {
     const html = inlineStyles(toHtml("| a |\n| :---: |\n| 1 |"));
     expect(html).toContain("text-align");
   });
+  it("传入 accent 时引用块/链接跟随当前主色(导出 HTML 用),并带主色 4% 底与右侧圆角", () => {
+    const html = inlineStyles(toHtml("> 引用\n\n[链接](https://example.com)"), {
+      accent: { primary: "#2e8b57", link: "#256d4a" },
+    });
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const style = doc.querySelector("blockquote")!.getAttribute("style") ?? "";
+    expect(style).toMatch(/(#2e8b57|rgb\(46, 139, 87\))/);
+    expect(style).toContain("color-mix(in oklab");
+    expect(style).toContain("border-radius: 0 6px 6px 0");
+    expect(doc.querySelector("a")!.getAttribute("style")).toMatch(/(#256d4a|rgb\(37, 109, 74\))/);
+  });
+
+  it("不传 accent 时保持复制用的固定蓝色、无底色", () => {
+    const html = inlineStyles(toHtml("> 引用"));
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const style = doc.querySelector("blockquote")!.getAttribute("style") ?? "";
+    expect(style).toContain("border-left: 3px solid rgb(11, 113, 198)");
+    expect(style).not.toContain("color-mix");
+  });
 });

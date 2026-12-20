@@ -25,10 +25,17 @@ const COPY_COLORS = {
   mark: "#ffe58a",
 } as const;
 
-/** 给 getHTML 输出注入内联样式(规则对应 editor.css 的正文排版) */
+/**
+ * 给 getHTML 输出注入内联样式(规则对应 editor.css 的正文排版)。
+ * accent:跟随应用当前主色预设(导出 HTML/PDF 用,引用块边框与正文链接不再写死蓝色);
+ * 不传 = 复制到剪贴板的固定配色(COPY_COLORS)。
+ */
 export function inlineStyles(
   html: string,
-  options: { codeBackground?: string } = {},
+  options: {
+    codeBackground?: string;
+    accent?: { primary: string; link: string };
+  } = {},
 ): string {
   const doc = new DOMParser().parseFromString(html, "text/html");
   const body = doc.body;
@@ -86,19 +93,25 @@ export function inlineStyles(
     el.style.fontSize = "0.875em";
   });
   each("blockquote", (el) => {
-    el.style.borderLeft = `3px solid ${COPY_COLORS.blue}`;
+    const accent = options.accent;
+    el.style.borderLeft = `3px solid ${accent?.primary ?? COPY_COLORS.blue}`;
     el.style.paddingLeft = "1em";
     el.style.color = COPY_COLORS.mutedFg;
     el.style.margin = "0";
+    // 导出跟编辑器同观感:主色 4% 底 + 右侧圆角(editor.css .yz-editor-doc blockquote)
+    if (accent) {
+      el.style.background = `color-mix(in oklab, ${accent.primary} 4%, transparent)`;
+      el.style.borderRadius = "0 6px 6px 0";
+    }
   });
   each("hr", (el) => {
     el.style.border = "none";
     el.style.borderTop = `1px solid ${COPY_COLORS.border}`;
   });
   each("a", (el) => {
-    // 导出 HTML 的附件卡自带卡片配色;普通链接仍使用复制安全的蓝色。
+    // 导出 HTML 的附件卡自带卡片配色;普通链接:导出跟随 --link(含双链,与编辑器同口径),复制用固定蓝。
     if (el.classList.contains("yz-attachment-btn")) return;
-    el.style.color = COPY_COLORS.blue;
+    el.style.color = options.accent?.link ?? COPY_COLORS.blue;
     el.style.textDecoration = "none";
   });
   each("mark", (el) => {

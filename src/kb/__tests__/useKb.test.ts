@@ -104,3 +104,106 @@ describe("useKb 标题改名保存", () => {
     expect(kb.markdown).toBe("看这里:[[未命名文档2]]");
   });
 });
+
+/** 目录树右键「创建副本」:同目录落「<标题> 副本」,正文必须是用户眼前的那份。 */
+describe("useKb 创建副本", () => {
+  let root: Root | null = null;
+  let kb!: ReturnType<typeof useKb>;
+  function Harness() {
+    kb = useKb(DEFAULT_SETTINGS);
+    return null;
+  }
+
+  beforeEach(() => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    localStorage.clear();
+    const container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    if (root) act(() => root!.unmount());
+    root = null;
+    localStorage.clear();
+  });
+
+  async function boot() {
+    await act(async () => {
+      root!.render(createElement(Harness));
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await kb.openKbAt("/mock-kb");
+    });
+  }
+
+  it("复制当前文档:先收编辑器去抖稿,正文取当前内容(含未保存修改),副本落在同目录并打开", async () => {
+    await boot();
+    await act(async () => {
+      await kb.createDoc("", "原始文档", "磁盘上的正文");
+    });
+    act(() => {
+      kb.setTreeIcon("原始文档.md", false, "file-code");
+    });
+    act(() => {
+      kb.setBeforeSwitch(() => kb.onMarkdownChange("刚输入,尚未落盘"));
+    });
+    let created: string | null = null;
+    await act(async () => {
+      created = await kb.duplicateDoc("原始文档.md");
+    });
+    expect(created).toBe("原始文档 副本.md");
+    expect(kb.currentPath).toBe("原始文档 副本.md");
+    await expect(kbBackend.readDoc("/mock-kb", "原始文档 副本.md")).resolves.toBe("刚输入,尚未落盘");
+    // 图标继承原文
+    expect(kb.entryIcons.get("原始文档 副本.md")).toBe("file-code");
+  });
+
+  it("复制非当前文档:从磁盘读正文;重名按 dedupe 追加 (2);子文件夹内副本留在同一文件夹", async () => {
+    await boot();
+    await act(async () => {
+      await kb.createDoc("", "A", "A 的正文");
+    });
+    let folder = "";
+    await act(async () => {
+      folder = (await kb.createFolder("", "子夹")) ?? "";
+    });
+    await act(async () => {
+      await kb.createDoc(folder, "C", "C 的正文"); // 当前文档变为 C,A 不是当前文档
+    });
+    let copy: string | null = null;
+    await act(async () => {
+      copy = await kb.duplicateDoc("A.md");
+    });
+    expect(copy).toBe("A 副本.md");
+    // 原文没设图标:副本也不写图标偏好
+    expect(kb.entryIcons.has("A 副本.md")).toBe(false);
+    await expect(kbBackend.readDoc("/mock-kb", "A 副本.md")).resolves.toBe("A 的正文");
+
+    let second: string | null = null;
+    await act(async () => {
+      second = await kb.duplicateDoc("A.md");
+    });
+    expect(second).toBe("A 副本 (2).md");
+
+    let inFolder: string | null = null;
+    await act(async () => {
+      inFolder = await kb.duplicateDoc(folder + "/C.md");
+    });
+    expect(inFolder).toBe(folder + "/C 副本.md");
+  });
+
+  it("非文档(文件夹)不复制,返回 null", async () => {
+    await boot();
+    let folder = "";
+    await act(async () => {
+      folder = (await kb.createFolder("", "夹")) ?? "";
+    });
+    let created: string | null = "x";
+    await act(async () => {
+      created = await kb.duplicateDoc(folder);
+    });
+    expect(created).toBeNull();
+  });
+});
