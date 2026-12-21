@@ -129,7 +129,7 @@ export function SingleFileWorkspace(props: SingleFileWorkspaceProps) {
     useState<MarkdownSourceOutlineController | null>(null);
   // 标题与正文同滚动列(语雀式);单文件无文档图标,重命名仍走「另存为」
   const singleDocHeader = (
-    <h1 className="yz-doc-title min-w-0 truncate leading-snug font-semibold tracking-[-0.03em]">
+    <h1 className="yz-doc-title min-w-0 whitespace-pre-wrap break-words leading-snug font-semibold tracking-[-0.03em]">
       {single.fileStem || "未命名文档"}
     </h1>
   );

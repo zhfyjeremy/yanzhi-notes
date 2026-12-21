@@ -2655,12 +2655,12 @@ function App() {
   const CurrentDocIcon = treeIconComponent(currentDocIconId);
 
   const kbDocHeader = (
-    <div className="flex w-full min-w-0 items-center gap-1">
+    <div className="flex w-full min-w-0 items-start gap-1">
       <Hint label="更改图标">
         <button
           type="button"
           aria-label="更改文档图标"
-          className="hover:text-foreground text-muted-foreground flex size-12 shrink-0 cursor-pointer items-center justify-center outline-none focus-visible:opacity-80"
+          className="hover:text-foreground text-muted-foreground mt-1 flex size-12 shrink-0 cursor-pointer items-center justify-center outline-none focus-visible:opacity-80"
           onClick={() => setTitleIconPickerOpen(true)}
         >
           {CurrentDocIcon ? (
@@ -2673,15 +2673,17 @@ function App() {
       <div className="relative min-w-[4ch] flex-1">
         <span
           aria-hidden
-          className="yz-doc-title invisible block max-w-full truncate leading-snug font-semibold tracking-[-0.03em] whitespace-pre"
+          className="yz-doc-title invisible block max-w-full whitespace-pre-wrap break-words leading-snug font-semibold tracking-[-0.03em]"
         >
           {title || "未命名文档"}
         </span>
-        <input
+        <textarea
           aria-label="文档标题"
-          className="yz-doc-title absolute inset-0 w-full bg-transparent leading-snug font-semibold tracking-[-0.03em] outline-none placeholder:text-muted-foreground/45"
+          rows={1}
+          wrap="soft"
+          className="yz-doc-title absolute inset-0 w-full resize-none overflow-hidden bg-transparent p-0 leading-snug font-semibold tracking-[-0.03em] outline-none break-words placeholder:text-muted-foreground/45"
           value={title}
-          onChange={(e) => setTitle(e.target.value)}
+          onChange={(e) => setTitle(e.target.value.replace(/[\r\n]+/g, " "))}
           onBlur={() => void commitTitleRename()}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
@@ -2696,7 +2698,7 @@ function App() {
           placeholder="未命名文档"
         />
       </div>
-      <div className="ml-auto shrink-0">
+      <div className="ml-auto mt-4 shrink-0">
         <TitleAiControl
           state={titleAi.state}
           ready={titleAi.ready}
