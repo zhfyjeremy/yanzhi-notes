@@ -89,7 +89,9 @@ async function readClipboardText(): Promise<string | null> {
       return await readText();
     }
     return await navigator.clipboard.readText();
-  } catch {
+  } catch (err) {
+    // 读剪贴板失败(权限被拒/未授权)不中断交互,但要在控制台留下线索
+    console.warn("[clipboard] readText failed:", err);
     return null;
   }
 }
@@ -497,3 +499,4 @@ export function EditorContextMenu({
     </ContextMenu>
   );
 }
+
