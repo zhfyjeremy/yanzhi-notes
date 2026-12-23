@@ -436,8 +436,8 @@ const tauriBackend: KbBackend = {
   resolveSingleAssetSrc(path, src) {
     return this.resolveAssetSrc(singleParent(path), singleBase(path), src);
   },
-  async saveSingleToKb(root, path, content, assetSrcs) {
-    return invoke<string>("save_single_to_kb", { root, path, content, assetSrcs });
+  async saveSingleToKb(root, folderRel, path, content, assetSrcs) {
+    return invoke<string>("save_single_to_kb", { root, folderRel, path, content, assetSrcs });
   },
   async saveSingleDraft(path, content) {
     await invoke("save_single_draft", { path, content });
@@ -1349,19 +1349,24 @@ const browserBackend: KbBackend = {
     if (!rel) return src;
     return loadSingleAssets()[`${singleParent(path)}/${rel}`] ?? src;
   },
-  async saveSingleToKb(_root, path, content, assetSrcs) {
+  async saveSingleToKb(_root, folderRel, path, content, assetSrcs) {
     const fs = loadMock();
+    const folder = folderRel.trim().replace(/^\/+|\/+$/g, "");
+    if (folder && !fs.folders.includes(folder)) {
+      throw new Error("目标文件夹不存在");
+    }
+    const prefix = folder ? `${folder}/` : "";
     const name = singleBase(path);
-    let rel = name;
+    let rel = `${prefix}${name}`;
     let n = 2;
-    while (rel in fs.files) rel = `${name.replace(/\.md$/i, "")} (${n++}).md`;
+    while (rel in fs.files) rel = `${prefix}${name.replace(/\.md$/i, "")} (${n++}).md`;
     fs.files[rel] = content;
     const assets = loadSingleAssets();
     for (const src of assetSrcs) {
       const data = assets[src];
       if (!data) continue;
       const fileName = singleBase(src);
-      fs.assets[`assets/${fileName}`] = data;
+      fs.assets[`${prefix}assets/${fileName}`] = data;
     }
     saveMock(fs);
     return rel;

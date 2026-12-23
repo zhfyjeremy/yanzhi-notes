@@ -530,6 +530,7 @@ function App() {
   >(null);
   const [singleAssetsConfirmOpen, setSingleAssetsConfirmOpen] = useState(false);
   const [singleSaveToKbOpen, setSingleSaveToKbOpen] = useState(false);
+  const [singleSavingToKb, setSingleSavingToKb] = useState(false);
   const [singleSavedToKb, setSingleSavedToKb] = useState<{ root: string; rel: string } | null>(null);
   /** /ai 等入口未就绪时先提示,确认后再进设置,避免生硬直跳 */
   const [aiSetupPromptOpen, setAiSetupPromptOpen] = useState(false);
@@ -1114,15 +1115,24 @@ function App() {
   const cancelDocxExport = useCallback(() => setPendingDocxExport(null), []);
 
   const saveCurrentSingleToKb = useCallback(
-    async (root: string) => {
+    async (root: string, folderRel: string) => {
       if (!single.filePath) return;
+      setSingleSavingToKb(true);
       const prepared = prepareSingleMarkdownForKb(single.filePath, single.getMarkdownNow());
       try {
-        const rel = await kbBackend.saveSingleToKb(root, single.filePath, prepared.content, prepared.assetSrcs);
+        const rel = await kbBackend.saveSingleToKb(
+          root,
+          folderRel,
+          single.filePath,
+          prepared.content,
+          prepared.assetSrcs,
+        );
         setSingleSaveToKbOpen(false);
         setSingleSavedToKb({ root, rel });
       } catch (e) {
         showToast(`存入知识库失败:${String(e)}`);
+      } finally {
+        setSingleSavingToKb(false);
       }
     },
     [showToast, single.filePath, single.getMarkdownNow],
@@ -2564,7 +2574,8 @@ function App() {
         saveToKbOpen={singleSaveToKbOpen}
         onSaveToKbOpenChange={setSingleSaveToKbOpen}
         recentRoots={kb.recent.recent}
-        onSaveToKb={(root) => void saveCurrentSingleToKb(root)}
+        savingToKb={singleSavingToKb}
+        onSaveToKb={(root, folderRel) => void saveCurrentSingleToKb(root, folderRel)}
         savedToKb={singleSavedToKb}
         onStayAfterSaveToKb={() => setSingleSavedToKb(null)}
         onOpenSavedKb={(info) => void openSingleSavedKb(info)}

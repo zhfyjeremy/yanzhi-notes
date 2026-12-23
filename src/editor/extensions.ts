@@ -20,6 +20,7 @@ import { Details } from "./extensions/details";
 import { Attachment } from "./extensions/attachment";
 import { MathInline, MathBlock } from "./extensions/math";
 import { FontColor } from "./extensions/font-color";
+import { AiSelectionHighlight } from "./extensions/ai-selection-highlight";
 import { HeadingShortcuts } from "./extensions/heading-shortcuts";
 import { yzAutolinkPlugin, yzPasteLinkPlugin } from "./extensions/autolink";
 import { TableImeCaret } from "./extensions/table-ime-caret";
@@ -208,6 +209,7 @@ export const baseExtensions = [
   MathInline,
   MathBlock,
   Highlight,
+  AiSelectionHighlight,
   FontColor,
   TaskList,
   TaskItem.configure({ nested: true }),

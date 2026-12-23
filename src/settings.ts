@@ -17,7 +17,7 @@ export type ThemeMode = "system" | "light" | "dark";
 /** §8 通用-启动:last = 直开上次的知识库(5.0.4 默认);welcome = 总是先看欢迎页 */
 export type LaunchMode = "last" | "welcome";
 export type ReaderFont = "default" | "serif" | "kai";
-/** 正文列宽:adaptive 保持现有 48/56rem 断点;fixed 使用用户设定 */
+/** 正文列宽:adaptive 保持现有 50/60rem 总列宽断点;fixed 使用用户设定 */
 export type EditorWidthMode = "adaptive" | "fixed";
 
 /**

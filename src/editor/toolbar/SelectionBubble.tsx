@@ -385,6 +385,7 @@ export function SelectionBubble({ editor, ai }: SelectionBubbleProps) {
                     key={a.id}
                     type="button"
                     className="hover:bg-hover text-foreground/85 hover:text-foreground inline-flex h-7 shrink-0 cursor-pointer items-center rounded-md px-1.5 text-[11px] whitespace-nowrap"
+                    onMouseDown={(e) => e.preventDefault()}
                     onClick={() => triggerAi(a.id)}
                   >
                     {a.label}

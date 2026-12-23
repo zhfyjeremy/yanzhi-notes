@@ -23,15 +23,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { SingleAssetCleanupDialog } from "./SingleAssetCleanupDialog";
+import { SingleSaveToKbDialog } from "./SingleSaveToKbDialog";
 import { Hint } from "@/components/hint";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -49,7 +42,6 @@ import type { MarkdownSourceOutlineController } from "../editor/source-mode/Mark
 import { StatusBar } from "./StatusBar";
 import type { ShortcutBindings } from "../shortcuts";
 import type { CodeThemeId } from "../settings";
-import { kbBackend } from "./backend";
 import type { SingleFileWorkspace as SingleFileState } from "./useSingleFile";
 import { cn } from "@/lib/utils";
 
@@ -115,7 +107,8 @@ interface SingleFileWorkspaceProps {
   saveToKbOpen: boolean;
   onSaveToKbOpenChange: (open: boolean) => void;
   recentRoots: string[];
-  onSaveToKb: (root: string) => void;
+  savingToKb: boolean;
+  onSaveToKb: (root: string, folderRel: string) => void;
   savedToKb: { root: string; rel: string } | null;
   onStayAfterSaveToKb: () => void;
   onOpenSavedKb: (info: { root: string; rel: string }) => void;
@@ -451,39 +444,14 @@ export function SingleFileWorkspace(props: SingleFileWorkspaceProps) {
         remove={single.deleteUnreferencedAssets}
       />
 
-      <Dialog open={props.saveToKbOpen} onOpenChange={props.onSaveToKbOpenChange}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>存入知识库</DialogTitle>
-            <DialogDescription>当前文件和引用的本地资源会被复制到所选知识库;原文件不会被移动或修改。</DialogDescription>
-          </DialogHeader>
-          <div className="max-h-64 space-y-2 overflow-y-auto">
-            {props.recentRoots.slice(0, 5).map((root) => (
-              <button
-                key={root}
-                type="button"
-                className="border-border-subtle bg-raised/55 hover:bg-raised flex w-full cursor-pointer items-center gap-2 rounded-xl border p-2.5 text-left text-xs transition-colors"
-                onClick={() => props.onSaveToKb(root)}
-              >
-                <FolderInput className="text-primary size-4 shrink-0" />
-                <span className="min-w-0 flex-1 truncate">{root}</span>
-              </button>
-            ))}
-          </div>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => props.onSaveToKbOpenChange(false)}>取消</Button>
-            <Button
-              onClick={() => {
-                void kbBackend.pickFolder().then((root) => {
-                  if (root) props.onSaveToKb(root);
-                });
-              }}
-            >
-              选择其它知识库
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <SingleSaveToKbDialog
+        open={props.saveToKbOpen}
+        onOpenChange={props.onSaveToKbOpenChange}
+        recentRoots={props.recentRoots}
+        fileStem={single.fileStem}
+        saving={props.savingToKb}
+        onSave={props.onSaveToKb}
+      />
 
       <ConfirmDialog
         open={props.savedToKb !== null}

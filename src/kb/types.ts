@@ -169,7 +169,7 @@ export interface KbBackend {
   openSingleAttachment(path: string, src: string): Promise<"ok" | "missing" | "unsupported">;
   readSingleAssetBase64(path: string, src: string): Promise<{ data: string; mime: string } | null>;
   resolveSingleAssetSrc(path: string, src: string): string;
-  saveSingleToKb(root: string, path: string, content: string, assetSrcs: string[]): Promise<string>;
+  saveSingleToKb(root: string, folderRel: string, path: string, content: string, assetSrcs: string[]): Promise<string>;
   saveSingleDraft(path: string, content: string): Promise<void>;
   getSingleDraft(path: string): Promise<SingleDraft | null>;
   clearSingleDraft(path: string): Promise<void>;

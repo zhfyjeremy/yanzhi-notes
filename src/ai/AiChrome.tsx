@@ -17,6 +17,7 @@ import {
   type AiActionId,
 } from "./actions";
 import { placeFloatMenu, type FloatMenuPos } from "./float-menu";
+import { setAiSelectionHighlight } from "@/editor/extensions/ai-selection-highlight";
 import type { AiSession } from "./useAiSession";
 import { parseWikiSuggestTargets } from "./wiki-suggest";
 import { cn } from "@/lib/utils";
@@ -113,6 +114,19 @@ export function AiChrome({
       window.removeEventListener("scroll", position, true);
       window.removeEventListener("resize", position);
     };
+  }, [editor, session.state.phase, session.state.range]);
+
+  // 焦点进入 AI 浮层后原生选区可能消失;用 decoration 保住“正在处理的范围”。
+  useEffect(() => {
+    const keep =
+      (session.state.phase === "running" ||
+        session.state.phase === "result" ||
+        session.state.phase === "error") &&
+      session.state.range &&
+      session.state.range.from < session.state.range.to
+        ? session.state.range
+        : null;
+    setAiSelectionHighlight(editor, keep);
   }, [editor, session.state.phase, session.state.range]);
 
   // 右键菜单 + ⌘/Ctrl+Shift+A 动作菜单

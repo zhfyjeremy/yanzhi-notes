@@ -1179,19 +1179,30 @@ pub fn remove_recent_file(app: tauri::AppHandle, path: String) -> Result<(), Str
     Ok(())
 }
 
-/// 单文件转存知识库:文档复制到库根,引用的本地资源复制到根 assets;不移动/修改原文件
+/// 单文件转存知识库:文档复制到指定文件夹,引用的本地资源复制到同层 assets;不移动/修改原文件
 #[tauri::command]
 pub fn save_single_to_kb(
     root: String,
+    folder_rel: String,
     path: String,
     content: String,
     asset_srcs: Vec<String>,
 ) -> Result<String, String> {
+    let folder = folder_rel.trim().trim_matches('/').to_string();
     let root_path = Path::new(&root);
     if !root_path.is_dir() {
         return Err("不是有效知识库目录".into());
     }
     ensure_yanzhi(root_path)?;
+    let dir = if folder.is_empty() {
+        PathBuf::from(&root)
+    } else {
+        let dir = resolve(&root, &folder)?;
+        if !dir.is_dir() {
+            return Err("目标文件夹不存在".into());
+        }
+        dir
+    };
     let src = PathBuf::from(path)
         .canonicalize()
         .map_err(|_| "源文件不存在".to_string())?;
@@ -1202,8 +1213,13 @@ pub fn save_single_to_kb(
         .file_stem()
         .map(|s| s.to_string_lossy().to_string())
         .unwrap_or_default();
-    let rel = dedupe(root_path, &sanitize_title(&stem), ".md", None);
-    let assets_dir = root_path.join("assets");
+    let filename = dedupe(&dir, &sanitize_title(&stem), ".md", None);
+    let rel = if folder.is_empty() {
+        filename.clone()
+    } else {
+        format!("{folder}/{filename}")
+    };
+    let assets_dir = dir.join("assets");
     fs::create_dir_all(&assets_dir).map_err(err)?;
     for asset in asset_srcs {
         let Ok(from) = PathBuf::from(asset).canonicalize() else {
@@ -1220,7 +1236,7 @@ pub fn save_single_to_kb(
             fs::copy(&from, &to).map_err(err)?;
         }
     }
-    let target = root_path.join(&rel);
+    let target = dir.join(&filename);
     let tmp = target.with_extension("md.tmp");
     fs::write(&tmp, content).map_err(err)?;
     fs::rename(&tmp, &target).map_err(err)?;
@@ -2538,5 +2554,55 @@ mod tests {
             "源资源保留供其它文档使用"
         );
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// 单文件转存:可指定库内文件夹;文档与 assets 落到同层,且拒绝越界目标
+    #[test]
+    fn save_single_to_kb_uses_selected_folder_and_assets() {
+        let tag = format!(
+            "yz-single-to-kb-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_millis()
+        );
+        let root = std::env::temp_dir().join(&tag);
+        let source = std::env::temp_dir().join(format!("{tag}-source"));
+        std::fs::create_dir_all(root.join("项目/笔记")).unwrap();
+        std::fs::create_dir_all(&source).unwrap();
+        std::fs::write(source.join("single.md"), "# 单文件\n\n![图](./a.png)\n").unwrap();
+        std::fs::write(source.join("a.png"), b"png").unwrap();
+        let root_s = root.to_string_lossy().to_string();
+        let source_s = source.join("single.md").to_string_lossy().to_string();
+        let asset_s = source.join("a.png").to_string_lossy().to_string();
+
+        let rel = save_single_to_kb(
+            root_s.clone(),
+            "项目/笔记".into(),
+            source_s.clone(),
+            "# 单文件\n\n![图](./assets/a.png)\n".into(),
+            vec![asset_s],
+        )
+        .unwrap();
+
+        assert_eq!(rel, "项目/笔记/single.md");
+        assert!(root.join("项目/笔记/single.md").is_file());
+        assert_eq!(
+            std::fs::read(root.join("项目/笔记/assets/a.png")).unwrap(),
+            b"png"
+        );
+        assert!(
+            !root.join("assets/a.png").exists(),
+            "资源应跟随文档所在文件夹"
+        );
+        assert!(
+            save_single_to_kb(root_s, "../escape".into(), source_s, "x".into(), Vec::new())
+                .is_err(),
+            "目标文件夹必须留在库内"
+        );
+
+        std::fs::remove_dir_all(&root).unwrap();
+        std::fs::remove_dir_all(&source).unwrap();
     }
 }

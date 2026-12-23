@@ -1,10 +1,10 @@
 :root {
-  --editor-content-max: 40rem;
+  --editor-content-max: 42rem;
 }
 
 @media (min-width: 1600px) {
   :root {
-    --editor-content-max: 48rem;
+    --editor-content-max: 52rem;
   }
 }
 
@@ -32,6 +32,14 @@
 
 .yz-editor-doc > * + * {
   margin-top: var(--editor-paragraph-gap, 0.75em);
+}
+
+/* AI 生成期间保留原选区视觉:焦点交给浮层后原生 selection 会消失 */
+.yz-editor-doc .yz-ai-selection {
+  background-color: var(--selection);
+  border-radius: 2px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
 }
 
 .yz-editor-doc h1,

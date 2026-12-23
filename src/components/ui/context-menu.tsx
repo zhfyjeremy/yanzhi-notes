@@ -130,11 +130,51 @@ function ContextMenuSubContent({
   className,
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.SubContent>) {
+  // Workaround for radix-ui/primitives#4095:
+  // 指针打开 Sub 时,浏览器可能先把焦点留在编辑器上;Radix 会把这次
+  // focusOutside 当成“移到别的菜单项”而立刻卸载 SubContent,叶子项
+  // 随后收不到 click/onSelect。编辑器残留焦点只在打开后的短促期、
+  // 或指针仍在当前 Sub 内时拦下;若焦点目标已经是其它菜单项,
+  // 说明用户正在切换菜单,必须放行让上一个 Sub 关闭。
+  const subContentRef =
+    React.useRef<React.ComponentRef<typeof ContextMenuPrimitive.SubContent> | null>(null)
+  const suppressInitialFocusOutsideUntilRef = React.useRef(0)
+  const pointerInsideRef = React.useRef(false)
+
+  React.useEffect(() => {
+    suppressInitialFocusOutsideUntilRef.current = performance.now() + 150
+  }, [])
+
   return (
     <ContextMenuPrimitive.SubContent
+      ref={subContentRef}
       data-slot="context-menu-sub-content"
       className={cn("chrome-float z-50 min-w-36 origin-(--radix-context-menu-content-transform-origin) overflow-hidden rounded-lg border border-border-subtle bg-raised p-1 text-foreground shadow-md ring-0 duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95", className )}
       {...props}
+      onPointerEnter={(event) => {
+        pointerInsideRef.current = true
+        props.onPointerEnter?.(event)
+      }}
+      onPointerMove={(event) => {
+        pointerInsideRef.current = true
+        props.onPointerMove?.(event)
+      }}
+      onPointerLeave={(event) => {
+        pointerInsideRef.current = false
+        props.onPointerLeave?.(event)
+      }}
+      onFocusOutside={(event) => {
+        const targetElement = event.target instanceof Element ? event.target : null
+        const insideCurrent = !!targetElement && !!subContentRef.current?.contains(targetElement)
+        const insideAnyMenu = !!targetElement?.closest("[data-radix-menu-content]")
+        const suppressFocusOutside =
+          insideCurrent ||
+          (!insideAnyMenu &&
+            (pointerInsideRef.current ||
+              performance.now() < suppressInitialFocusOutsideUntilRef.current))
+        if (suppressFocusOutside) event.preventDefault()
+        props.onFocusOutside?.(event)
+      }}
     />
   )
 }
