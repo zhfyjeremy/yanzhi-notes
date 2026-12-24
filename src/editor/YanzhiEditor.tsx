@@ -931,6 +931,98 @@ export function YanzhiEditor({
     }
   }, [editor, contentPath]);
 
+  /** 正文滚动区(标题 + 正文 + 浮层):整个区域接管右键,含左右/上下留白。 */
+  const docScrollArea = (
+        <div
+          ref={bindScrollRef}
+          data-editor-scroll="true"
+          className="relative flex min-h-0 flex-1 flex-col overflow-y-auto [scrollbar-gutter:stable]"
+        >
+          {/* relative 是 TableToolbar/ImageToolbar/AiChrome 浮层的定位锚;
+              打字机加大上下留白,首行/文末也能滚到视口中线 */}
+          <div
+            ref={contentSurfaceRef}
+            data-code-theme={codeTheme}
+            className={`relative mx-auto flex w-full ${EDITOR_COLUMN_CLASS} flex-1 flex-col px-16 ${
+              typewriter && !sourceMode ? "pt-[42vh] pb-[58vh]" : "pt-5 pb-24"
+            }`}
+            onMouseDown={focusEditorFromBlankArea}
+          >
+            {docHeader && <div className="mt-8 mb-10 shrink-0">{docHeader}</div>}
+            {editor ? (
+              <>
+                {/* 表格单元格菜单(最内层):hover 单元格时接管右键并 preventDefault,
+                    其余落点冒泡给外层 EditorContextMenu(整个正文滚动区,含留白)。
+                    源码态只隐藏同一棵 PM 编辑器树,避免切换时重挂载导致滚动被钳到顶部。 */}
+                <div className={sourceMode ? "hidden" : "contents"}>
+                  <TableContextMenu editor={editor}>
+                    <EditorContent editor={editor} className="flex flex-1 flex-col" />
+                  </TableContextMenu>
+                </div>
+                {!sourceMode && (
+                  <TableToolbar
+                    editor={editor}
+                    cellCopy={tableCellCopy}
+                    onToggleCellCopy={onToggleTableCellCopy}
+                  />
+                )}
+                {sourceMode && (
+                  <Suspense
+                    fallback={
+                      <div className="text-muted-foreground min-h-16 py-1 font-mono text-sm">
+                        加载源码模式…
+                      </div>
+                    }
+                  >
+                    <MarkdownSourceEditor
+                      value={sourceDraft}
+                      indentSize={tabIndentSize}
+                      initialCursor={sourceCursor}
+                      onChange={updateSourceDraft}
+                      onOutlineController={onSourceOutlineController}
+                      cursorApiRef={sourceCursorApiRef}
+                    />
+                  </Suspense>
+                )}
+              </>
+            ) : (
+              <EditorContent editor={editor} className="flex flex-1 flex-col" />
+            )}
+            {editor && !sourceMode && <TableCellCopy editor={editor} enabled={tableCellCopy} />}
+            {editor && !sourceMode && (
+              <ImageToolbar
+                editor={editor}
+                onPreview={setPreviewSrc}
+                onReplaceImage={
+                  replaceImageRef.current
+                    ? async () => (await replaceImageRef.current?.()) ?? null
+                    : undefined
+                }
+              />
+            )}
+            {editor && !sourceMode && (
+              <SelectionBubble
+                editor={editor}
+                ai={
+                  aiSession && aiReady
+                    ? { session: aiSession, enabled: true }
+                    : null
+                }
+              />
+            )}
+            {editor && !sourceMode && aiSession && (
+              <AiChrome
+                editor={editor}
+                session={aiSession}
+                enabled={aiReady}
+                menuShortcut={shortcuts.aiMenu}
+                onNeedSettings={() => onNeedAiSettings?.()}
+              />
+            )}
+          </div>
+        </div>
+  );
+
   return (
     <div className={`relative flex min-h-0 flex-1 flex-col${cardBorder ? "" : " yz-flat-cards"}`}>
       {editor && showToolbar && (
@@ -954,105 +1046,26 @@ export function YanzhiEditor({
           <Loader2 className="text-muted-foreground/75 size-6 animate-spin" aria-hidden />
         </div>
       )}
-      <div
-        ref={bindScrollRef}
-        data-editor-scroll="true"
-        className="relative flex min-h-0 flex-1 flex-col overflow-y-auto [scrollbar-gutter:stable]"
-      >
-        {/* relative 是 TableToolbar/ImageToolbar/AiChrome 浮层的定位锚;
-            打字机加大上下留白,首行/文末也能滚到视口中线 */}
-        <div
-          ref={contentSurfaceRef}
-          data-code-theme={codeTheme}
-          className={`relative mx-auto flex w-full ${EDITOR_COLUMN_CLASS} flex-1 flex-col px-16 ${
-            typewriter && !sourceMode ? "pt-[42vh] pb-[58vh]" : "pt-5 pb-24"
-          }`}
-          onMouseDown={focusEditorFromBlankArea}
+      {/* 统一右键菜单挂到整个正文滚动区(含留白与标题区):留白区右键不再落到系统默认菜单;
+          表格菜单在更内层,preventDefault 后这里不重复弹。源码态/无编辑器不接管:
+          菜单动作锚在富文档 PM 上,不能打到源码草稿。 */}
+      {editor ? (
+        <EditorContextMenu
+          editor={editor}
+          aiSession={aiSession}
+          aiReady={aiReady}
+          onNeedAiSettings={onNeedAiSettings}
+          onExportMd={onExportMd}
+          onExportHtml={onExportHtml}
+          onExportDocx={onExportDocx}
+          onExportPdf={onExportPdf}
+          disabled={sourceMode}
         >
-          {docHeader && <div className="mt-8 mb-10 shrink-0">{docHeader}</div>}
-          {editor ? (
-            <>
-              {/* 统一右键菜单(外层)+ 表格单元格菜单(内层):
-                  表格菜单先 preventDefault → 外层接管并拦掉浏览器默认菜单。
-                  源码态只隐藏同一棵 PM 编辑器树,避免切换时重挂载导致滚动被钳到顶部。 */}
-              <EditorContextMenu
-                editor={editor}
-                aiSession={aiSession}
-                aiReady={aiReady}
-                onNeedAiSettings={onNeedAiSettings}
-                onExportMd={onExportMd}
-                onExportHtml={onExportHtml}
-                onExportDocx={onExportDocx}
-                onExportPdf={onExportPdf}
-              >
-                <div className={sourceMode ? "hidden" : "contents"}>
-                  <TableContextMenu editor={editor}>
-                    <EditorContent editor={editor} className="flex flex-1 flex-col" />
-                  </TableContextMenu>
-                </div>
-              </EditorContextMenu>
-              {!sourceMode && (
-                <TableToolbar
-                  editor={editor}
-                  cellCopy={tableCellCopy}
-                  onToggleCellCopy={onToggleTableCellCopy}
-                />
-              )}
-              {sourceMode && (
-                <Suspense
-                  fallback={
-                    <div className="text-muted-foreground min-h-16 py-1 font-mono text-sm">
-                      加载源码模式…
-                    </div>
-                  }
-                >
-                  <MarkdownSourceEditor
-                    value={sourceDraft}
-                    indentSize={tabIndentSize}
-                    initialCursor={sourceCursor}
-                    onChange={updateSourceDraft}
-                    onOutlineController={onSourceOutlineController}
-                    cursorApiRef={sourceCursorApiRef}
-                  />
-                </Suspense>
-              )}
-            </>
-          ) : (
-            <EditorContent editor={editor} className="flex flex-1 flex-col" />
-          )}
-          {editor && !sourceMode && <TableCellCopy editor={editor} enabled={tableCellCopy} />}
-          {editor && !sourceMode && (
-            <ImageToolbar
-              editor={editor}
-              onPreview={setPreviewSrc}
-              onReplaceImage={
-                replaceImageRef.current
-                  ? async () => (await replaceImageRef.current?.()) ?? null
-                  : undefined
-              }
-            />
-          )}
-          {editor && !sourceMode && (
-            <SelectionBubble
-              editor={editor}
-              ai={
-                aiSession && aiReady
-                  ? { session: aiSession, enabled: true }
-                  : null
-              }
-            />
-          )}
-          {editor && !sourceMode && aiSession && (
-            <AiChrome
-              editor={editor}
-              session={aiSession}
-              enabled={aiReady}
-              menuShortcut={shortcuts.aiMenu}
-              onNeedSettings={() => onNeedAiSettings?.()}
-            />
-          )}
-        </div>
-      </div>
+          {docScrollArea}
+        </EditorContextMenu>
+      ) : (
+        docScrollArea
+      )}
       <ImageLightbox src={previewSrc} onClose={() => setPreviewSrc(null)} />
     </div>
   );

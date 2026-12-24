@@ -4,6 +4,8 @@
 
 ## 现状一句话
 
+> 2026-12-23:正文左右/上下留白区右键不再落到系统默认菜单:EditorContextMenu 的 trigger 从「仅正文内容」上移到整个正文滚动区(YanzhiEditor 抽出 docScrollArea,含标题区与上下留白),留白区右键弹同一套文档菜单,落点解析不到时不动光标、不收起既有选区;表格单元格菜单仍在最内层,preventDefault 后外层不重复弹;源码态/无编辑器不接管(trigger 不挂载),右键保持系统默认,菜单动作不会误打到隐藏的富文档 PM 树;EditorContextMenu 新增 disabled 透传,pnpm build 与相关用例通过。
+
 > 2026-12-23:修正文右键嵌套子菜单两处交互:Radix nested Sub 在指针打开后可能把编辑器残留焦点判成 focusOutside,先卸载 SubContent,叶子项收不到 click/onSelect,一级菜单残留;简单全局 preventDefault 又会让“移到下一项”不关闭上一个二级菜单。现 ContextMenuSubContent 只在“焦点仍在当前 Sub 内 / 焦点是编辑器且指针仍在当前 Sub 或刚打开”时拦截,焦点目标一旦是其它菜单项立即放行关闭;新增 2 条回归测试(三级 AI 点击、立即切到下一项关闭二级),pnpm build 通过。
 
 > 2026-12-23:正文「自适应」列宽小幅放宽:内容宽度 40rem → 42rem(普通窗口),窗口 ≥1600px 时 48rem → 52rem(大屏);左右留白与固定宽度模式不变,窄窗口仍按容器收缩。纯样式调整,按验证范围不跑全量测试。

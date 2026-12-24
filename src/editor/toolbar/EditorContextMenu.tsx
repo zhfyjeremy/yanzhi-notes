@@ -63,6 +63,8 @@ import { TableSizePicker } from "../table-size-picker";
  *
  * 交互约定:右键落点即作用点(像表格菜单那样把光标挪到落点);
  * 落在既有选区内则保留选区。AI 动作作用于右键瞬间的选区。
+ * 落点在编辑器 DOM 之外(正文左右/上下留白)时不动光标、不收起选区,
+ * 菜单动作按当前光标/选区执行 —— 留白区右键同样接管,不落到系统默认菜单。
  */
 
 interface EditorContextMenuProps {
@@ -76,6 +78,9 @@ interface EditorContextMenuProps {
   onExportHtml?: () => void;
   onExportDocx?: () => void;
   onExportPdf?: () => void;
+  /** 禁用接管(源码态 / 无编辑器):trigger 不挂载,右键交回系统默认菜单,
+   *  菜单动作不会误打到隐藏的富文档 PM 树上 */
+  disabled?: boolean;
   children: ReactNode;
 }
 
@@ -115,6 +120,7 @@ export function EditorContextMenu({
   onExportHtml,
   onExportDocx,
   onExportPdf,
+  disabled,
   children,
 }: EditorContextMenuProps) {
   /**
@@ -185,13 +191,18 @@ export function EditorContextMenu({
       setCtxTarget({ from: sel.from, to: sel.to });
       return;
     }
-    const from = pos ?? sel.from;
+    if (pos == null) {
+      // 落点在编辑器 DOM 之外的留白区:不动光标、不收起既有选区,
+      // 菜单动作按当前光标/选区执行(像 Word 在页边空白右键的效果)
+      setCtxTarget({ from: sel.from, to: sel.to });
+      return;
+    }
     try {
-      editor.commands.setTextSelection(from);
+      editor.commands.setTextSelection(pos);
     } catch {
       /* 位置解析失败就不动 */
     }
-    setCtxTarget({ from, to: from });
+    setCtxTarget({ from: pos, to: pos });
   };
 
   const hasSelection = ctxTarget.from !== ctxTarget.to;
@@ -246,6 +257,10 @@ export function EditorContextMenu({
     }
     void aiSession.run(editor, id, option, hasSelection ? ctxTarget : undefined);
   };
+
+  // 禁用接管(源码态 / 无编辑器):trigger 不挂载,右键保持系统默认菜单;
+  // 菜单动作都锚在富文档 PM 上,不能误打到隐藏树或源码草稿
+  if (disabled) return <>{children}</>;
 
   return (
     <ContextMenu open={menuOpen} onOpenChange={setMenuOpen}>
