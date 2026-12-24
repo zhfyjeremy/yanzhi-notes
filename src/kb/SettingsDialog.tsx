@@ -35,6 +35,7 @@ const VALID: SettingsTab[] = [
   "image",
   "search",
   "ai",
+  "changelog",
   "about",
 ];
 

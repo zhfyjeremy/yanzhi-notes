@@ -1,8 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Check,
+  Bug,
+  ChevronDown,
   Database,
   FileOutput,
+  Gauge,
+  History,
   Image as ImageIcon,
   Info,
   LayoutTemplate,
@@ -37,6 +41,7 @@ import type {
 import type { PandocStatus } from "./types";
 import { ACCENT_PRESETS, CODE_THEME_OPTIONS, DEFAULT_ACCENT, DEFAULT_DESK, DESK_PRESETS, resolvedIsDark } from "../settings";
 import { Hint as IconHint } from "@/components/hint";
+import { CHANGELOG, filterChangelog, type ChangelogCategoryFilter, type ChangelogKind } from "../changelog";
 import { APP_VERSION } from "../version";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -59,6 +64,7 @@ export type SettingsTab =
   | "image"
   | "search"
   | "ai"
+  | "changelog"
   | "about";
 
 const TABS: { id: SettingsTab; label: string; icon: typeof Palette }[] = [
@@ -71,6 +77,7 @@ const TABS: { id: SettingsTab; label: string; icon: typeof Palette }[] = [
   { id: "image", label: "图片", icon: ImageIcon },
   { id: "search", label: "搜索", icon: Search },
   { id: "ai", label: "AI 助手", icon: Sparkles },
+  { id: "changelog", label: "更新日志", icon: History },
   { id: "about", label: "关于", icon: Info },
 ];
 
@@ -78,7 +85,7 @@ const NAV_GROUPS: { title: string; tabs: SettingsTab[] }[] = [
   { title: "偏好", tabs: ["general", "appearance", "editor"] },
   { title: "内容", tabs: ["templates", "storage", "export", "image", "search"] },
   { title: "智能", tabs: ["ai"] },
-  { title: "软件", tabs: ["about"] },
+  { title: "软件", tabs: ["changelog", "about"] },
 ];
 
 const PAGE_META: Record<SettingsTab, { title: string; description: string }> = {
@@ -99,6 +106,7 @@ const PAGE_META: Record<SettingsTab, { title: string; description: string }> = {
     description:
       "自备钥匙(BYOK)。默认关闭;开启后在选区浮动条、右键、⌘/Ctrl+Shift+A 与 /ai 中使用。",
   },
+  changelog: { title: "更新日志", description: "查看每个版本的新功能、体验优化与问题修复。" },
   about: { title: "关于", description: "查看版本、产品边界与当前能力范围。" },
 };
 /** 外观页左侧竖导航(滚动跟随高亮,点击滚动到对应分区) */
@@ -727,8 +735,164 @@ function RangeRow({
   );
 }
 
+/** 更新日志:数据在 src/changelog.ts 维护,发布时只改数据源 */
+function ChangelogPane() {
+  const [category, setCategory] = useState<ChangelogCategoryFilter>("all");
+  const [query, setQuery] = useState("");
+  const [expandedReleases, setExpandedReleases] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(CHANGELOG.map((release, index) => [release.version, index === 0])),
+  );
+
+  const categoryMeta: Record<ChangelogKind, { label: string; icon: typeof Sparkles }> = {
+    feature: { label: "新功能", icon: Sparkles },
+    improvement: { label: "优化", icon: Gauge },
+    fix: { label: "问题修复", icon: Bug },
+  };
+  const filters: { id: ChangelogCategoryFilter; label: string; icon: typeof Palette }[] = [
+    { id: "all", label: "全部", icon: History },
+    { id: "feature", label: "新功能", icon: Sparkles },
+    { id: "improvement", label: "优化", icon: Gauge },
+    { id: "fix", label: "问题修复", icon: Bug },
+  ];
+
+  const categoryCounts = useMemo(
+    () =>
+      CHANGELOG.reduce(
+        (counts, release) => {
+          counts.all += release.items.length;
+          for (const item of release.items) counts[item.kind] += 1;
+          return counts;
+        },
+        { all: 0, feature: 0, improvement: 0, fix: 0 },
+      ),
+    [],
+  );
+  const filteredReleases = useMemo(
+    () => filterChangelog(CHANGELOG, category, query),
+    [category, query],
+  );
+  const hasActiveFilter = category !== "all" || query.trim().length > 0;
+  const toggleRelease = (version: string) =>
+    setExpandedReleases((current) => ({ ...current, [version]: !current[version] }));
+
+  return (
+    <div className="space-y-5">
+      <div className="bg-background border-border-subtle sticky top-0 z-10 -mx-1 space-y-3 border-b px-1 pb-3">
+        <label className="relative block">
+          <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2" />
+          <Input
+            aria-label="搜索更新日志"
+            className="pl-8"
+            placeholder="搜索版本或更新内容"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </label>
+        <div className="flex flex-wrap gap-2" role="group" aria-label="按更新类型筛选">
+          {filters.map((filter) => {
+            const Icon = filter.icon;
+            const active = category === filter.id;
+            return (
+              <button
+                key={filter.id}
+                type="button"
+                aria-pressed={active}
+                className={cn(
+                  "flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors",
+                  active
+                    ? "border-primary/40 bg-primary/10 text-primary"
+                    : "border-border-subtle text-muted-foreground hover:border-primary/25 hover:text-foreground",
+                )}
+                onClick={() => setCategory(filter.id)}
+              >
+                <Icon className="size-3" />
+                <span>{filter.label}</span>
+                <span className="tabular-nums opacity-70">{categoryCounts[filter.id]}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {filteredReleases.length === 0 ? (
+        <div className="border-border-subtle text-muted-foreground rounded-xl border border-dashed p-6 text-center text-xs">
+          没有匹配的更新记录
+        </div>
+      ) : null}
+
+      {filteredReleases.map((release) => {
+        const groups = (["feature", "improvement", "fix"] as const)
+          .map((kind) => ({
+            kind,
+            items: release.items.filter((item) => item.kind === kind),
+          }))
+          .filter((group) => group.items.length > 0);
+        const expanded = hasActiveFilter || Boolean(expandedReleases[release.version]);
+
+        return (
+          <section
+            key={`${release.version}-${release.date}`}
+            className="border-border-subtle bg-background overflow-hidden rounded-xl border"
+          >
+            <button
+              type="button"
+              className="hover:bg-hover flex w-full cursor-pointer items-center gap-3 p-4 text-left transition-colors"
+              aria-expanded={expanded}
+              onClick={() => toggleRelease(release.version)}
+            >
+              <span className="min-w-0 flex-1">
+                <span className="text-foreground flex items-center gap-2 text-sm font-medium">
+                  v{release.version}
+                  {release.current && (
+                    <span className="bg-primary/10 text-primary rounded-full px-2 py-0.5 text-[10px]">
+                      当前
+                    </span>
+                  )}
+                </span>
+                <span className="text-muted-foreground mt-1 block text-[11px]">
+                  {release.date} · {release.items.length} 条
+                </span>
+              </span>
+              <ChevronDown
+                className={cn("text-muted-foreground size-4 transition-transform", expanded && "rotate-180")}
+              />
+            </button>
+
+            {expanded && (
+              <div className="border-border-subtle space-y-4 border-t p-4">
+                {groups.map(({ kind, items }) => {
+                  const meta = categoryMeta[kind];
+                  const Icon = meta.icon;
+                  return (
+                    <div key={kind} className="space-y-2">
+                      <div className="text-foreground flex items-center gap-2 text-xs font-medium">
+                        <Icon className="text-primary size-3.5" />
+                        <span>{meta.label}</span>
+                      </div>
+                      <ul className="space-y-2">
+                        {items.map((item) => (
+                          <li
+                            key={item.text}
+                            className="border-border-subtle bg-raised text-muted-foreground rounded-lg border p-3 text-xs leading-5"
+                          >
+                            {item.text}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
 /** 关于砚知:真实 logo、产品边界与当前能力概览 */
-function AboutPane() {
+function AboutPane({ onOpenChangelog }: { onOpenChangelog: () => void }) {
   const productRules = [
     { label: "本地优先", value: "默认离线;文档与资产保存在本机文件夹" },
     { label: "开放格式", value: "标准 Markdown + assets 相对路径" },
@@ -768,6 +932,11 @@ function AboutPane() {
             </span>
           </div>
           <p className="text-muted-foreground mt-2 text-sm">一方砚,存所知。</p>
+          <div className="mt-3">
+            <Button size="sm" variant="outline" onClick={onOpenChangelog}>
+              查看更新日志
+            </Button>
+          </div>
         </div>
       </div>
 
@@ -960,7 +1129,7 @@ export function SettingsPage({
       </nav>
 
       <div ref={scrollRef} className="min-w-0 flex-1 overflow-y-auto">
-        <div className={cn("mx-auto space-y-5 p-6", ["templates", "appearance", "about"].includes(tab) ? "max-w-2xl" : "max-w-lg")}>
+        <div className={cn("mx-auto space-y-5 p-6", ["templates", "appearance", "changelog", "about"].includes(tab) ? "max-w-2xl" : "max-w-lg")}>
           <PageHeader title={PAGE_META[tab].title} description={PAGE_META[tab].description} />
 
           {tab === "general" && (
@@ -1523,7 +1692,11 @@ export function SettingsPage({
 
           {tab === "ai" && <AiSettingsPanel settings={settings} onChange={onChange} />}
 
-          {tab === "about" && <AboutPane />}
+          {tab === "changelog" && <ChangelogPane />}
+
+          {tab === "about" && (
+            <AboutPane onOpenChangelog={() => onTabChange("changelog")} />
+          )}
         </div>
       </div>
     </div>

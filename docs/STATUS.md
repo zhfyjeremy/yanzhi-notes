@@ -1,8 +1,10 @@
-# 项目状态(更新:2026-12-23)
+# 项目状态(更新:2026-12-24)
 
 > 开工前速览:看「下一步」直接干活;细节翻 `docs/PRD-本地离线知识库编辑器.md` 对应章节。文档索引见 `docs/README.md`。
 
 ## 现状一句话
+
+> 2026-12-24:设置新增「更新日志」分类,数据源在 `src/changelog.ts`,按新功能/优化/问题修复展示,支持关键词与类型筛选,默认展开最新版并折叠历史版,关于页支持直跳;生产模式拦截 WebView 原生右键菜单,开发模式保留 Reload/DevTools。AGENTS 固化“用户可感知改动同步写 changelog”规则。新增 changelog 数据/过滤守卫测试,`pnpm vitest run src/kb/__tests__/changelog.test.ts` 5/5、`pnpm build` 通过。
 
 > 2026-12-23:正文左右/上下留白区右键不再落到系统默认菜单:EditorContextMenu 的 trigger 从「仅正文内容」上移到整个正文滚动区(YanzhiEditor 抽出 docScrollArea,含标题区与上下留白),留白区右键弹同一套文档菜单,落点解析不到时不动光标、不收起既有选区;表格单元格菜单仍在最内层,preventDefault 后外层不重复弹;源码态/无编辑器不接管(trigger 不挂载),右键保持系统默认,菜单动作不会误打到隐藏的富文档 PM 树;EditorContextMenu 新增 disabled 透传,pnpm build 与相关用例通过。
 

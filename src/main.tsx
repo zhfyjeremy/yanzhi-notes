@@ -6,6 +6,13 @@ import { SettingsWindow } from "./kb/SettingsWindow";
 import { ShortcutsWindow } from "./ShortcutsWindow";
 import "./index.css";
 
+// 开发模式保留 WebView 原生右键菜单(便于 Reload / DevTools),生产禁止默认菜单。
+window.addEventListener("contextmenu", (event) => {
+  if (!import.meta.env.DEV) {
+    event.preventDefault();
+  }
+});
+
 // 图谱窗懒加载:d3 全家桶进独立 chunk,主窗口 bundle 不背图谱依赖
 const GraphWindow = lazy(() =>
   import("./GraphWindow").then((m) => ({ default: m.GraphWindow })),

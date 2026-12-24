@@ -6,6 +6,10 @@ This file provides guidance to Codex (claude.ai/code) when working with code in 
 
 砚知(Yanzhi Notes):Tauri 2 桌面端本地离线知识库编辑器,仅 Windows/macOS。**产品事实源是 `docs/PRD-本地离线知识库编辑器.md`**,功能范围、方言规范(§10)、禁止清单(§11)、视觉规范(§12)以 PRD 为准,冲突时先停下来问。**开工前先读 `docs/STATUS.md`**(当前进度、待办、踩坑清单),每阶段收尾时更新它。文档索引见 `docs/README.md`。
 
+## 更新日志维护
+
+`src/changelog.ts` 是应用内更新日志的唯一数据源。**用户可感知的功能、交互优化、Bug 修复和依赖行为变化,必须在同一轮改动里同步写入 changelog**;新条目插到数组最前面的当前开发版下,按 `feature` / `improvement` / `fix` 分类,文案面向用户而非列出实现细节。纯重构、注释、内部测试、CI-only 与文档-only 不写。发布打 tag 前同步三处版本号(`package.json` / `src-tauri/tauri.conf.json` / `src-tauri/Cargo.toml`),把当前开发版整理成带日期的发布条目,并保留或新增下一条当前开发版。
+
 ## 常用命令
 
 ```bash
