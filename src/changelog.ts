@@ -66,6 +66,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       { kind: "feature", text: "设置中新增「更新日志」,按新功能、优化与问题修复查看版本变化。" },
       { kind: "feature", text: "更新日志支持关键词搜索和类型筛选,历史版本默认折叠。" },
       { kind: "improvement", text: "正文留白区右键会打开同一套文档菜单,并减少系统默认菜单误弹出。" },
+      { kind: "improvement", text: "光标位于代码块内时,Cmd/Ctrl+A 只选中当前代码块内容。" },
       { kind: "improvement", text: "生产版默认右键不再显示 WebView 原生菜单;开发版保留 DevTools。" },
       { kind: "fix", text: "修正表格单元格右键菜单可能触发外层菜单重复响应的问题。" },
     ],

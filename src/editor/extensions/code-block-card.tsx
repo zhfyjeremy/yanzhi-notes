@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Fragment } from "@tiptap/pm/model";
+import { TextSelection } from "@tiptap/pm/state";
 import type { Schema } from "@tiptap/pm/model";
 import { cardAiAvailable, runCardAi } from "@/ai/card-bridge";
 import type { AiActionId } from "@/ai/actions";
@@ -528,6 +529,27 @@ function CodeBlockCardView({
 export const CodeBlockCard = CodeBlock.extend({
   addNodeView() {
     return ReactNodeViewRenderer(CodeBlockCardView);
+  },
+
+  addKeyboardShortcuts() {
+    return {
+      ...this.parent?.(),
+
+      // 光标在代码块内时 Cmd/Ctrl+A 只选代码内容,不让全局全选打断当前编辑语境。
+      "Mod-a": () => {
+        const { state } = this.editor;
+        const { selection } = state;
+        const { $from, $to } = selection;
+        console.log("yz mod-a", this.type?.name, $from.parent.type.name, $to.parent.type.name);
+        if ($from.parent.type !== this.type || $to.parent.type !== this.type) return false;
+
+        const from = $from.start();
+        const to = $from.end();
+        return this.editor.commands.setTextSelection(
+          TextSelection.create(state.doc, from, to),
+        );
+      },
+    };
   },
 
   addProseMirrorPlugins() {
