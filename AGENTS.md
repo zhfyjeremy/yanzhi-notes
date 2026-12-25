@@ -23,8 +23,7 @@ This file provides guidance to Codex (claude.ai/code) when working with code in 
 2. **提交信息**:沿用仓库现有的 Conventional Commits 风格(`feat:` / `fix:` / `refactor:` 等);当前未提交的关联改动合并为一个清晰提交(用户要求拆分除外)。不 `--amend` 已推送提交,不 `--no-verify`。
 3. **双远程同分支推送**(先用 `git branch --show-current` 取当前分支,通常是 `master`):
    - `origin` = **Gitee** (`https://gitee.com/zhfyjeremy/yanzhi-notes.git`):`git push origin <branch>`
-   - `github` = **GitHub** (`https://github.com/zhfyjeremy/yanzhi-notes.git`):**必须绕开环境默认本地代理**(环境变量 `HTTP_PROXY`/`HTTPS_PROXY` 指向 `127.0.0.1:64565` 时,推 GitHub 会报 `CONNECT tunnel failed, response 502`):
-     `env -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy git push github <branch>`
+   - `github` = **GitHub** (`https://github.com/zhfyjeremy/yanzhi-notes.git`):**优先走当前环境默认代理直接推**(`git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=20 push github <branch>`,加低速度超时参数避免干等 5 分钟);若直连环境无代理变量或代理报 `502`/`CONNECT tunnel` 失败,再尝试去掉代理变量直连(`env -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy -u ALL_PROXY -u all_proxy git -c http.connectTimeout=20 push github <branch>`)。两者都超时通常说明**用户本机代理软件未开启**或 GitHub 链路受限,如实告知用户开启代理软件后再补推即可,不要反复重试卡死。
 4. **结果汇报**:明确报告 commit hash 以及两个远程各自推送成功与否。若 Gitee 成功而 GitHub 失败,不回滚已推提交,说明失败原因并给出 GitHub 重推命令。绝不使用 `--force` 强推(除非用户明确要求)。
 
 ## 常用命令
