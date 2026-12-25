@@ -142,7 +142,7 @@ const UI_STYLE_OPTIONS: {
   {
     value: "flat",
     label: "平铺",
-    description: "贴边线框 · 通栏工具栏 · 左条选中",
+    description: "贴边线框 · 通栏工具栏 · 轻底选中",
   },
   {
     value: "card",
@@ -216,7 +216,7 @@ function UiStylePreview({ style }: { style: UiStyle }) {
       >
         <div className="bg-sidebar border-border flex w-[26%] flex-col gap-1 border-r p-1.5">
           <div className="bg-foreground/5 h-2 w-full rounded-[1px]" />
-          <div className="bg-primary/15 border-primary h-2 w-full border-l-2 pl-0.5" />
+          <div className="bg-primary/15 h-2 w-full rounded-[2px]" />
           <div className="bg-foreground/5 mt-auto h-2 w-full rounded-[1px]" />
         </div>
         <div className="bg-editor flex flex-1 flex-col">

@@ -52,6 +52,8 @@ export function useSingleFile() {
   const [isDirty, setIsDirty] = useState(false);
   const [savedAt, setSavedAt] = useState("");
   const [externalChange, setExternalChange] = useState(false);
+  /** 磁盘内容被外部修改且本地没有未保存改动:顶部提示条等待用户确认重新加载(不静默覆盖) */
+  const [externalUpdate, setExternalUpdate] = useState(false);
   const [missing, setMissing] = useState(false);
   const [recentFiles, setRecentFiles] = useState<RecentFilesState>({ recent: [] });
   const [openError, setOpenError] = useState<string | null>(null);
@@ -131,6 +133,7 @@ export function useSingleFile() {
         setIsDirty(false);
         setSavedAt("");
         setExternalChange(false);
+        setExternalUpdate(false);
         setMissing(false);
         setOpenError(null);
         setDraft(savedDraft && savedDraft.content !== content ? savedDraft : null);
@@ -234,6 +237,7 @@ export function useSingleFile() {
       setIsDirty(false);
       window.clearTimeout(draftTimer.current);
       setExternalChange(false);
+      setExternalUpdate(false);
       setMissing(false);
       if (prevPath) await kbBackend.clearSingleDraft(prevPath).catch(() => undefined);
       const now = new Date();
@@ -276,6 +280,7 @@ export function useSingleFile() {
       setIsDirty(false);
       window.clearTimeout(draftTimer.current);
       setExternalChange(false);
+      setExternalUpdate(false);
       setMissing(false);
       await kbBackend.clearSingleDraft(path).catch(() => undefined);
       const now = new Date();
@@ -323,6 +328,7 @@ export function useSingleFile() {
     setIsDirty(false);
     setSavedAt("");
     setExternalChange(false);
+    setExternalUpdate(false);
     setMissing(false);
     setOpenError(null);
     setDraft(null);
@@ -352,6 +358,7 @@ export function useSingleFile() {
     setIsDirty(false);
     setSavedAt("");
     setExternalChange(false);
+    setExternalUpdate(false);
     setMissing(false);
     window.clearTimeout(draftTimer.current);
     if (path) await kbBackend.clearSingleDraft(path).catch(() => undefined);
@@ -370,6 +377,7 @@ export function useSingleFile() {
       setIsDirty(false);
       setMissing(false);
       setExternalChange(false);
+      setExternalUpdate(false);
     } catch {
       setMissing(true);
       setSaveState("error");
@@ -379,10 +387,24 @@ export function useSingleFile() {
   const resolveExternal = useCallback(
     async (keepMine: boolean) => {
       setExternalChange(false);
+      setExternalUpdate(false);
       if (!keepMine) await reload();
     },
     [reload],
   );
+
+  /** 提示条「确定」:重新加载磁盘版本;期间若本地已有未保存修改,转冲突弹窗让用户选择 */
+  const confirmExternalReload = useCallback(async () => {
+    if (dirtyRef.current != null) {
+      setExternalUpdate(false);
+      setExternalChange(true);
+      return;
+    }
+    await reload();
+  }, [reload]);
+
+  /** 提示条「忽略」:暂不加载,保留当前编辑内容;之后保存时仍会因磁盘变化走冲突确认 */
+  const dismissExternalUpdate = useCallback(() => setExternalUpdate(false), []);
 
   const assetSrcResolver = useCallback(
     (src: string) =>
@@ -479,7 +501,9 @@ export function useSingleFile() {
       if (!alive || path !== pathRef.current || Date.now() < selfWriteUntil.current) return;
       if (dirtyRef.current != null) {
         void kbBackend.readSingleFile(path).then(
-          () => setExternalChange(true),
+          () => {
+            if (pathRef.current === path) setExternalChange(true);
+          },
           () => {
             setMissing(true);
             setSaveState("error");
@@ -487,7 +511,17 @@ export function useSingleFile() {
         );
         return;
       }
-      void reload();
+      // 本地无未保存修改:不静默覆盖当前内容,读盘确认内容真的变了 → 顶部提示条等用户确认
+      void kbBackend.readSingleFile(path).then(
+        (disk) => {
+          if (!alive || pathRef.current !== path) return;
+          if (disk !== savedMdRef.current) setExternalUpdate(true);
+        },
+        () => {
+          setMissing(true);
+          setSaveState("error");
+        },
+      );
     }).then((un) => {
       if (!alive) {
         un();
@@ -525,6 +559,8 @@ export function useSingleFile() {
     savedAt,
     dirty: isDirty,
     externalChange,
+    /** 外部修改且本地干净:提示条等待确认是否重新加载 */
+    externalUpdate,
     missing,
     draft,
     recentFiles,
@@ -540,6 +576,8 @@ export function useSingleFile() {
     close,
     reload,
     resolveExternal,
+    confirmExternalReload,
+    dismissExternalUpdate,
     restoreDraft,
     discardDraft,
     assetSrcResolver,

@@ -6,6 +6,10 @@ export interface TreeNode {
   path: string; // 相对库根,POSIX 风格
   isDir: boolean;
   children: TreeNode[];
+  /** 创建时间(unix 毫秒;目录页展示用,后端取不到或 mock 省略) */
+  createdAt?: number | null;
+  /** 最近修改时间(unix 毫秒;目录页展示用,后端取不到或 mock 省略) */
+  updatedAt?: number | null;
 }
 
 export interface RecentState {

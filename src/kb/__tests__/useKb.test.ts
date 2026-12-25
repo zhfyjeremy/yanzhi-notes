@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -205,5 +205,88 @@ describe("useKb 创建副本", () => {
       created = await kb.duplicateDoc(folder);
     });
     expect(created).toBeNull();
+  });
+});
+
+/** 知识库打开未缓存文档要亮 loading;命中缓存切回不亮,避免每次切 tab 都闪一下。 */
+describe("useKb 未缓存文档 loading", () => {
+  let root: Root | null = null;
+  let kb!: ReturnType<typeof useKb>;
+  const loadingStates: boolean[] = [];
+  function Harness() {
+    kb = useKb(DEFAULT_SETTINGS);
+    loadingStates.push(kb.docLoading);
+    return null;
+  }
+
+  beforeEach(() => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    localStorage.clear();
+    loadingStates.length = 0;
+    const container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    if (root) act(() => root!.unmount());
+    root = null;
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
+  it("首次打开未缓存文档期间 docLoading 为 true;命中缓存切回不置位也不读盘", async () => {
+    await act(async () => {
+      root!.render(createElement(Harness));
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await kb.openKbAt("/mock-kb");
+    });
+    // 直接落盘两篇文档:不走 createDoc 的 openDoc,保证都还没进缓存
+    await kbBackend.createDoc("/mock-kb", "", "甲", "甲正文");
+    await kbBackend.createDoc("/mock-kb", "", "乙", "乙正文");
+
+    let resolveRead!: (content: string) => void;
+    const readSpy = vi.spyOn(kbBackend, "readDoc").mockImplementation(
+      () =>
+        new Promise<string>((resolve) => {
+          resolveRead = resolve;
+        }),
+    );
+
+    loadingStates.length = 0;
+    let opening!: Promise<void>;
+    await act(async () => {
+      opening = kb.openDoc("甲.md");
+      await Promise.resolve();
+    });
+    expect(kb.docLoading).toBe(true);
+    expect(loadingStates).toContain(true);
+
+    await act(async () => {
+      resolveRead("甲正文");
+      await opening;
+    });
+    expect(kb.docLoading).toBe(false);
+    expect(kb.markdown).toBe("甲正文");
+
+    // 乙:未缓存,走真实读盘(顺便让乙进缓存、甲留在缓存里)
+    readSpy.mockRestore();
+    await act(async () => {
+      await kb.openDoc("乙.md");
+    });
+    expect(kb.currentPath).toBe("乙.md");
+
+    // 切回甲:命中缓存,不亮 loading、不再读盘
+    const readAgain = vi.spyOn(kbBackend, "readDoc");
+    loadingStates.length = 0;
+    await act(async () => {
+      await kb.openDoc("甲.md");
+    });
+    expect(kb.currentPath).toBe("甲.md");
+    expect(kb.markdown).toBe("甲正文");
+    expect(readAgain).not.toHaveBeenCalled();
+    expect(loadingStates.every((state) => !state)).toBe(true);
   });
 });

@@ -17,6 +17,7 @@ import { MissingLinkDialog } from "./kb/MissingLinkDialog";
 import { DocTree } from "./kb/DocTree";
 import { SidebarResizer } from "./kb/SidebarResizer";
 import { DocTabs, DocTabsEmptyState } from "./kb/DocTabs";
+import { KbCatalogPage } from "./kb/KbCatalogPage";
 import { TagsPanel } from "./kb/TagsPanel";
 import { filterTreeByTag } from "./kb/meta";
 import { treeIconComponent } from "./kb/tree-icons";
@@ -474,6 +475,15 @@ function App() {
   const editorFlushPendingRef = useRef<(() => void) | null>(null);
   const [title, setTitle] = useState("");
   const [focusMode, setFocusMode] = useState(false);
+  /** 主区域是否显示知识库目录页(只读视图,不占标签页;打开任意文档即返回编辑器) */
+  const [catalogOpen, setCatalogOpen] = useState(false);
+  // 换库/离开知识库/进入专注模式时收起目录页,避免下次回来停在意外视图
+  useEffect(() => {
+    setCatalogOpen(false);
+  }, [kb.kbRoot]);
+  useEffect(() => {
+    if (single.active || focusMode) setCatalogOpen(false);
+  }, [single.active, focusMode]);
   /* ---- 左栏宽度(拖拽分隔条) ----
    * 宽度本体存 settings(跨窗口/重启保留);这里另存一份本地 state,
    * 拖动时高频更新不落盘,松手才写一次 settings。
@@ -780,6 +790,7 @@ function App() {
       : "";
     void kb.importDocs(folder).then((rels) => {
       if (rels?.length) {
+        setCatalogOpen(false);
         showToast(`已导入 ${rels.length} 篇文档`);
         void kb.openDoc(rels[rels.length - 1]);
       }
@@ -1413,6 +1424,7 @@ function App() {
   const openDocFromGraphRef = useRef<(rel: string) => void>(() => {});
   openDocFromGraphRef.current = (rel) => {
     void (async () => {
+      setCatalogOpen(false);
       await kb.openDoc(rel);
       const { getCurrentWindow } = await import("@tauri-apps/api/window");
       await getCurrentWindow().setFocus();
@@ -1661,12 +1673,18 @@ function App() {
       }
       if (shortcutMatches(e, settings.shortcuts.navBack)) {
         e.preventDefault();
-        if (!single.active) void kb.navBack();
+        if (!single.active) {
+          setCatalogOpen(false);
+          void kb.navBack();
+        }
         return;
       }
       if (shortcutMatches(e, settings.shortcuts.navForward)) {
         e.preventDefault();
-        if (!single.active) void kb.navForward();
+        if (!single.active) {
+          setCatalogOpen(false);
+          void kb.navForward();
+        }
         return;
       }
       if (shortcutMatches(e, settings.shortcuts.slashMenu)) {
@@ -1707,6 +1725,7 @@ function App() {
   // 搜索结果点击 → 打开文档;载入完成后再发定位信号(编辑器 setContent 之后)
   const onSearchSelect = useCallback(
     (rel: string, term: string) => {
+      setCatalogOpen(false);
       // 标题/路径命中但正文未命中时只打开文档,不触发文档内查找。
       if (!term) {
         if (rel !== kb.currentPath) void kb.openDoc(rel);
@@ -1926,8 +1945,12 @@ function App() {
   const duplicateWithToast = useCallback(
     async (rel: string) => {
       const created = await kb.duplicateDoc(rel);
-      if (created) showToast(`已创建副本:${docBasename(created)}`);
-      else showToast("创建副本失败:读取原文失败");
+      if (created) {
+        setCatalogOpen(false);
+        showToast(`已创建副本:${docBasename(created)}`);
+      } else {
+        showToast("创建副本失败:读取原文失败");
+      }
     },
     [kb.duplicateDoc, showToast],
   );
@@ -2006,6 +2029,7 @@ function App() {
 
   const handleCreateDoc = useCallback(
     async (folder: string, name: string) => {
+      setCatalogOpen(false);
       expandForCreate(folder);
       let names: string[] = [];
       if (kb.kbRoot) {
@@ -2032,6 +2056,7 @@ function App() {
       const p = tplPicker;
       setTplPicker(null);
       if (!p) return;
+      setCatalogOpen(false);
       let content: string | undefined;
       if (template && kb.kbRoot) {
         try {
@@ -2066,6 +2091,7 @@ function App() {
 
   const openDocAfterTitle = useCallback(
     async (rel: string) => {
+      setCatalogOpen(false);
       await commitTitleRename();
       await kb.openDoc(rel);
     },
@@ -2074,6 +2100,7 @@ function App() {
 
   const activateDocTab = useCallback(
     async (tabId: string) => {
+      setCatalogOpen(false);
       await commitTitleRename();
       await kb.activateTab(tabId);
     },
@@ -2136,6 +2163,10 @@ function App() {
     });
   }, [kb.kbRoot, settings.recentDocs, wikiDocs]);
   const docNames = useMemo(() => new Map(wikiDocs.map((doc) => [doc.path, doc.name] as const)), [wikiDocs]);
+  const kbName = useMemo(() => {
+    const parts = (kb.kbRoot ?? "").replace(/[\\/]+$/, "").split(/[\\/]/).filter(Boolean);
+    return parts[parts.length - 1] ?? "知识库";
+  }, [kb.kbRoot]);
   const wikiDocRefs = useMemo<WikiDocRef[]>(
     () => wikiDocs.map((d) => ({ name: d.name, path: d.path, target: wikiTargetFor(wikiDocs, d.path) })),
     [wikiDocs],
@@ -2666,25 +2697,25 @@ function App() {
   const CurrentDocIcon = treeIconComponent(currentDocIconId);
 
   const kbDocHeader = (
-    <div className="flex w-full min-w-0 items-start gap-1">
+    <div className="flex w-full min-w-0 items-start gap-2">
       <Hint label="更改图标">
         <button
           type="button"
           aria-label="更改文档图标"
-          className="hover:text-foreground text-muted-foreground mt-1 flex size-12 shrink-0 cursor-pointer items-center justify-center outline-none focus-visible:opacity-80"
+          className="hover:text-foreground text-muted-foreground mt-0.5 flex size-10 shrink-0 cursor-pointer items-center justify-center outline-none focus-visible:opacity-80"
           onClick={() => setTitleIconPickerOpen(true)}
         >
           {CurrentDocIcon ? (
-            <CurrentDocIcon className="size-10" data-tree-icon={currentDocIconId} />
+            <CurrentDocIcon className="size-7" data-tree-icon={currentDocIconId} />
           ) : (
-            <FileText className="size-10" />
+            <FileText className="size-6 text-muted-foreground/70" />
           )}
         </button>
       </Hint>
       <div className="relative min-w-[4ch] flex-1">
         <span
           aria-hidden
-          className="yz-doc-title invisible block max-w-full whitespace-pre-wrap break-words leading-snug font-semibold tracking-[-0.03em]"
+          className="yz-doc-title invisible block max-w-full whitespace-pre-wrap break-words font-semibold leading-[1.3] tracking-[-0.02em]"
         >
           {title || "未命名文档"}
         </span>
@@ -2692,7 +2723,7 @@ function App() {
           aria-label="文档标题"
           rows={1}
           wrap="soft"
-          className="yz-doc-title absolute inset-0 w-full resize-none overflow-hidden bg-transparent p-0 leading-snug font-semibold tracking-[-0.03em] outline-none break-words placeholder:text-muted-foreground/45"
+          className="yz-doc-title absolute inset-0 w-full resize-none overflow-hidden bg-transparent p-0 font-semibold leading-[1.3] tracking-[-0.02em] outline-none break-words placeholder:text-muted-foreground/45"
           value={title}
           onChange={(e) => setTitle(e.target.value.replace(/[\r\n]+/g, " "))}
           onBlur={() => void commitTitleRename()}
@@ -2709,7 +2740,7 @@ function App() {
           placeholder="未命名文档"
         />
       </div>
-      <div className="ml-auto mt-4 shrink-0">
+      <div className="ml-auto mt-2 shrink-0">
         <TitleAiControl
           state={titleAi.state}
           ready={titleAi.ready}
@@ -2748,7 +2779,9 @@ function App() {
             tree={shownTree}
             // 用已切换的 tab 路径高亮:不等 readDoc/长文解析,点选立刻亮
             currentPath={
-              kb.tabs.find((tab) => tab.id === kb.activeTabId)?.path ?? kb.currentPath
+              catalogOpen
+                ? null
+                : (kb.tabs.find((tab) => tab.id === kb.activeTabId)?.path ?? kb.currentPath)
             }
             collapsed={kb.collapsed}
             indexReady={kb.indexReady}
@@ -2805,6 +2838,8 @@ function App() {
             onToast={showToast}
             width={sidebarWidth}
             resizing={sidebarResizing}
+            catalogOpen={catalogOpen}
+            onToggleCatalog={() => setCatalogOpen((v) => !v)}
           />
         )}
         {/* 左栏 ↔ 正文 之间的可拖拽分隔条:悬停加粗高亮,拖动改左栏宽度,右侧正文平滑收缩 */}
@@ -2823,7 +2858,7 @@ function App() {
           {!focusMode && (
             <DocTabs
               tabs={kb.tabs}
-              activeId={kb.activeTabId}
+              activeId={catalogOpen ? null : kb.activeTabId}
               names={docNames}
               icons={kb.entryIcons}
               saveState={kb.saveState}
@@ -2836,8 +2871,10 @@ function App() {
               onReveal={revealTreeEntry}
             />
           )}
-          {currentPath ? (
-            <YanzhiEditor
+          {/* 目录页打开时编辑器只隐藏不卸载:保留光标/滚动/撤销栈,返回时无需重载 */}
+          <div className={`flex min-h-0 flex-1 flex-col${catalogOpen ? " hidden" : ""}`}>
+            {currentPath ? (
+              <YanzhiEditor
               markdown={kb.markdown}
               onReady={handleKbReady}
               scrollContainerRef={handleScrollRef}
@@ -2852,6 +2889,7 @@ function App() {
               getRestoreCursor={getRestoreCursor}
               contentPath={kb.currentPath}
               contentEpoch={kb.contentEpoch}
+              contentReading={kb.docLoading}
               onContentReady={onEditorContentReady}
               flushPendingRef={editorFlushPendingRef}
               onExportMd={onExportMd}
@@ -2879,18 +2917,33 @@ function App() {
               aiSession={aiSession}
               onNeedAiSettings={promptAiSetup}
             />
-          ) : (
-            <DocTabsEmptyState
-              recentDocs={recentDocItems}
-              onCreateDoc={() => void handleCreateDoc("", "未命名文档")}
+            ) : (
+              <DocTabsEmptyState
+                recentDocs={recentDocItems}
+                onCreateDoc={() => void handleCreateDoc("", "未命名文档")}
+                onOpenDoc={(rel) => void openDocAfterTitle(rel)}
+                onOpenCatalog={() => setCatalogOpen(true)}
+              />
+            )}
+          </div>
+          {catalogOpen && (
+            <KbCatalogPage
+              kbName={kbName}
+              tree={kb.tree}
+              currentPath={currentPath}
+              icons={kb.entryIcons}
+              pinned={kb.pinnedDocs}
+              allTags={kb.allTags}
+              docsByTag={kb.docsByTag}
               onOpenDoc={(rel) => void openDocAfterTitle(rel)}
+              onCreateDoc={() => void handleCreateDoc("", "未命名文档")}
             />
           )}
         </div>
-        {!focusMode && settings.showRightPanel && kbEditor && (
+        {!focusMode && !catalogOpen && settings.showRightPanel && kbEditor && (
           <aside
             aria-label="右侧面板"
-            className="shell-panel border-border-subtle bg-sidebar flex w-[272px] shrink-0 flex-col overflow-hidden rounded-2xl border shadow-[0_10px_28px_-20px_color-mix(in_oklab,var(--foreground)_18%,transparent)]"
+            className="shell-panel border-border-subtle bg-sidebar flex w-64 shrink-0 flex-col overflow-hidden rounded-2xl border shadow-[0_10px_28px_-20px_color-mix(in_oklab,var(--foreground)_18%,transparent)]"
           >
             {kb.currentPath && settings.showTags && (
               <TagsPanel
@@ -2940,7 +2993,7 @@ function App() {
         )}
       </div>
       <StatusBar
-        editor={kbEditor}
+        editor={catalogOpen ? null : kbEditor}
         saveLabel={saveLabel}
         focusMode={focusMode}
         onToggleFocus={() => setFocusMode((v) => !v)}
@@ -2964,7 +3017,7 @@ function App() {
           }
         }}
         sourceMode={sourceMode}
-        onToggleSource={kb.currentPath ? toggleSourceMode : undefined}
+        onToggleSource={kb.currentPath && !catalogOpen ? toggleSourceMode : undefined}
       />
       {toast &&
         createPortal(

@@ -106,4 +106,29 @@ describe("最近打开记录移除", () => {
     expect(openedRoots).toEqual([]);
     expect(openedFiles).toEqual([]);
   });
+
+  it("Windows 盘符父路径不显示多余的前导斜杠", async () => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+    await act(async () => {
+      root!.render(
+        createElement(WelcomePage, {
+          recent: ["C:\\Users\\EDY\\Desktop\\mykb"],
+          recentFiles: ["D:\\notes\\demo.md"],
+          bootError: null,
+          onPickCreate: () => Promise.resolve(null),
+          onForceCreate: () => Promise.resolve(null),
+          onPickOpen: () => Promise.resolve(null),
+          onOpenRecent: () => Promise.resolve(null),
+          onRemoveRecent: () => Promise.resolve(null),
+          onPickSingleFile: () => Promise.resolve(null),
+        }),
+      );
+      await Promise.resolve();
+    });
+    expect(container.textContent).toContain("C:/Users/EDY/Desktop");
+    expect(container.textContent).toContain("D:/notes");
+    expect(container.textContent).not.toContain("/C:/");
+  });
 });

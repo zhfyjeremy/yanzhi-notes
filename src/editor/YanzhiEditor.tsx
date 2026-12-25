@@ -1,7 +1,7 @@
-import { Suspense, lazy, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import type { Editor } from "@tiptap/react";
+import type { EditorOptions } from "@tiptap/core";
 import { EditorContent, useEditor } from "@tiptap/react";
-import { Loader2 } from "lucide-react";
 import { baseExtensions } from "./extensions";
 import { mdToHtml } from "./markdown/md-instance";
 import { docToMarkdown } from "./markdown/serialize";
@@ -36,6 +36,7 @@ import { TabIndent, setTabIndentSize } from "./extensions/tab-indent";
 import { handleWikiLinkPaste } from "./wiki-link-paste";
 import { handleImageURLPaste } from "./image-url-paste";
 import { clearEditorHistory } from "./clear-history";
+import { DocSkeleton } from "../components/doc-skeleton";
 
 const MarkdownSourceEditor = lazy(() => import("./source-mode/MarkdownSourceEditor"));
 type MarkdownSourceOutlineController = import("./source-mode/MarkdownSourceEditor").MarkdownSourceOutlineController;
@@ -72,6 +73,78 @@ function isEmptyMarkdown(markdown: string): boolean {
   return markdown.trim().length === 0;
 }
 
+/** 外部读盘 loading 防闪烁:160ms 内读完不亮遮罩;一旦亮起至少保留 240ms */
+const READ_VEIL_DELAY_MS = 160;
+const READ_VEIL_MIN_MS = 240;
+
+/**
+ * 延迟亮起 + 最短停留的 loading 指示。
+ * 本地小文档几十毫秒读完时不再一闪而过弹遮罩;慢读盘才真正出现且不会「刚亮就灭」。
+ */
+function useDelayedFlag(active: boolean, delayMs: number, minMs: number): boolean {
+  const [visible, setVisible] = useState(false);
+  const shownAtRef = useRef(0);
+
+  useEffect(() => {
+    let timer: number | undefined;
+    if (active && !visible) {
+      timer = window.setTimeout(() => {
+        shownAtRef.current = Date.now();
+        setVisible(true);
+      }, delayMs);
+    } else if (!active && visible) {
+      const remain = Math.max(0, minMs - (Date.now() - shownAtRef.current));
+      timer = window.setTimeout(() => setVisible(false), remain);
+    }
+    return () => {
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+  }, [active, delayMs, minMs, visible]);
+
+  return visible;
+}
+
+/**
+ * 文档过渡纸面:用不透明纸色盖住换文解析与滚动恢复,完成后保留 210ms 做纯 opacity 淡出。
+ * 底层正文先就位、遮罩再淡出 → 真正的交叉淡化,不会出现白屏空档或二次跳动。
+ * 淡出阶段立即摘掉 role="status"(加载已结束,屏幕阅读器不重复播报)。
+ */
+function DocLoadingVeil({ active }: { active: boolean }) {
+  const [mounted, setMounted] = useState(active);
+  useEffect(() => {
+    if (active) {
+      setMounted(true);
+      return;
+    }
+    if (!mounted) return;
+    const timer = window.setTimeout(() => setMounted(false), 210);
+    return () => window.clearTimeout(timer);
+  }, [active, mounted]);
+
+  if (!mounted) return null;
+  const busyProps = active
+    ? { role: "status", "aria-label": "正在打开文档", "aria-live": "polite" as const }
+    : { "aria-hidden": true as const };
+  return (
+    <div
+      {...busyProps}
+      className={`yz-loading-veil absolute inset-0 z-30 flex flex-col justify-center ${
+        active ? "yz-loading-veil-in" : "pointer-events-none opacity-0"
+      }`}
+    >
+      <DocSkeleton />
+    </div>
+  );
+}
+
+/** 正文纯透明度淡入(不带位移,避免和滚动恢复叠加产生「跳一下」的感觉) */
+function playSurfaceFade(surface: HTMLDivElement | null) {
+  if (!surface?.isConnected) return;
+  surface.classList.remove("yz-doc-enter", "yz-doc-fade");
+  void surface.offsetWidth; // 连续切文档时强制重启动画
+  surface.classList.add("yz-doc-fade");
+}
+
 /** 粘贴/拖拽进来的图片文件(剪贴板含 files 时优先于 HTML 清洗路径) */
 const imageFilesOf = (list: FileList | null | undefined): File[] =>
   Array.from(list ?? []).filter(isImageFile);
@@ -86,6 +159,8 @@ interface YanzhiEditorProps {
   scrollContainerRef?: (el: HTMLDivElement | null) => void;
   /** 文档头插槽:标题与正文同处一个滚动面,对齐语雀式阅读/编辑布局 */
   docHeader?: ReactNode;
+  /** 顶部提示条插槽:渲染在格式工具栏下方、正文滚动区上方(如单文件外部修改提示) */
+  topBanner?: ReactNode;
   /** 源码模式 CodeMirror 挂载/卸载;右侧大纲用它按源码行定位 */
   onSourceOutlineController?: (controller: MarkdownSourceOutlineController | null) => void;
   /** `[[` 检索文档列表(每次唤起取最新;见 wiki-link-command) */
@@ -114,6 +189,8 @@ interface YanzhiEditorProps {
   contentPath?: string | null;
   /** 正文装载代次:真正读取/呈现另一篇文档时递增;同文档改名保持不变,避免误重载 */
   contentEpoch?: number;
+  /** 外部读取中(知识库打开未缓存文档):先盖住旧正文亮 loading,读完再由 markdown 切换接管 */
+  contentReading?: boolean;
   /** 正文已 setContent 并恢复选区后回调;应用层据此才开始把选区记到该 path */
   onContentReady?: (path: string) => void;
   /**
@@ -194,15 +271,20 @@ function restoreCursor(
   }
   const target = Math.max(0, restore.scrollTop);
   scrollEl.scrollTop = target;
+  // 顶部(或几乎顶部):一帧都不多等,直接同步聚焦收尾;缓存切回最常见的就是这里
+  if (target <= 8) {
+    onPrimeFocus?.();
+    onReady?.();
+    return;
+  }
   let tries = 0;
   let stableFrames = 0;
   let primedFocus = false;
   let readySent = false;
   let userTookOver = false;
-  // 先等滚动初步稳定,再在正文隐藏状态下聚焦并等 PM selection flush 二次稳定;
-  // 避免 loading 先消失、随后补写 scrollTop 造成用户看到滚动条再“滚动一下”。
-  const MIN_SETTLE_FRAMES = 6;
-  const REQUIRED_STABLE_FRAMES = 3;
+  // 滚动已同步写到目标位,后台只需等图片/代码卡撑高后微差修正;少量稳定帧即可收尾
+  const MIN_SETTLE_FRAMES = 3;
+  const REQUIRED_STABLE_FRAMES = 2;
   const notifyReady = () => {
     if (readySent) return;
     readySent = true;
@@ -260,7 +342,7 @@ function restoreCursor(
       window.requestAnimationFrame(applyScroll);
       return;
     }
-    if ((settled && primedFocus) || tries >= 90) {
+    if ((settled && primedFocus) || tries >= 24) {
       detachUserGuards();
       notifyReady();
       return;
@@ -276,6 +358,7 @@ export function YanzhiEditor({
   onReady,
   scrollContainerRef,
   docHeader,
+  topBanner,
   onSourceOutlineController,
   wikiDocs,
   onOpenWikiLink,
@@ -288,6 +371,7 @@ export function YanzhiEditor({
   getRestoreCursor,
   contentPath = null,
   contentEpoch = 0,
+  contentReading = false,
   onContentReady,
   flushPendingRef,
   cardBorder = true,
@@ -518,6 +602,8 @@ export function YanzhiEditor({
   const [replaceRow, setReplaceRow] = useState(false);
   /** 换文期短暂 loading:大文档解析和 NodeView 挂载可能明显占用主线程。 */
   const [contentLoading, setContentLoading] = useState(false);
+  /** 外部读盘 loading 延迟防抖(快速读取不闪遮罩) */
+  const delayedReadingVeil = useDelayedFlag(contentReading, READ_VEIL_DELAY_MS, READ_VEIL_MIN_MS);
 
   // ⌘F 查找 / ⌥⌘F 查找并替换;preventDefault 拦下 webview 原生查找。
   // 用 e.code 判断:macOS Option+F 的 e.key 是特殊字符(ƒ),code 不受影响
@@ -557,9 +643,13 @@ export function YanzhiEditor({
     [],
   );
 
-  const editor = useEditor({
-    // SlashMenu / WikiLinkSuggest / FindReplace 是 UI 交互插件不贡献 Schema,单独挂载(baseExtensions 保持纯 Schema 集合)
-    extensions: [
+  // useEditor 首次创建时只吃一次初始 content;之前内联 mdToHtml(markdown) 会在每次组件重渲染时白跑一遍全文解析
+  const initialContentHtmlRef = useRef<string | null>(null);
+  if (initialContentHtmlRef.current === null) initialContentHtmlRef.current = mdToHtml(markdown);
+
+  // Tiptap useEditor 每次渲染按引用比对 extensions/editorProps;不缓存会每次渲染都触发 editor.setOptions(view.setProps + updateState)
+  const editorExtensions = useMemo(
+    () => [
       ...baseExtensions,
       SlashMenuExtension,
       WikiLinkSuggestExtension.configure({ getDocs: () => wikiDocsRef.current?.() ?? [] }),
@@ -568,9 +658,11 @@ export function YanzhiEditor({
       MoveBlock, // ⌘⌥↑/↓ 块级上下移动
       TabIndent.configure({ indentSize: tabIndentSize }), // 列表/表格之外:Tab/Shift+Tab 缩进文本,不移动焦点
     ],
-    // HTML 字符串:编辑器内部 DOMParser 与 markdownToDoc 同一条路径(parse.ts)
-    content: mdToHtml(markdown),
-    editorProps: {
+    [tabIndentSize],
+  );
+
+  const editorPropsMemo = useMemo<EditorOptions["editorProps"]>(
+    () => ({
       attributes: { class: "yz-editor-doc", spellcheck: "false" },
       // 打字机:接管 PM 默认 scrollIntoView(键入/多数键盘命令会请求),鼠标拖选不走此路径
       handleScrollToSelection: (view) => {
@@ -648,7 +740,16 @@ export function YanzhiEditor({
         void imageFilesRef.current(files);
         return true;
       },
-    },
+    }),
+    [],
+  );
+
+  const editor = useEditor({
+    // SlashMenu / WikiLinkSuggest / FindReplace 是 UI 交互插件不贡献 Schema,单独挂载(baseExtensions 保持纯 Schema 集合)
+    extensions: editorExtensions,
+    // HTML 字符串:编辑器内部 DOMParser 与 markdownToDoc 同一条路径(parse.ts)
+    content: initialContentHtmlRef.current,
+    editorProps: editorPropsMemo,
     onUpdate: ({ editor, transaction }) => {
       // 主事务没改 doc(focus/blur/选区等元事务)却被插件 appendTransaction 修正
       // (StarterKit TrailingNode 在首次 focus 时补尾部空段落)→ 不是用户编辑,不回灌。
@@ -664,11 +765,12 @@ export function YanzhiEditor({
   editorRef.current = editor;
 
   /**
-   * 点到正文列左右/上下留白时补聚焦(正文/链接/按钮仍走 PM 默认)。
-   * 左右白边:按点击高度落到最近一行(不滚到文末);上方 → 文首;下方 → 文末。
+   * 点到正文滚动区任意留白(左右外侧留白、正文列 padding、上下留白)时补聚焦
+   * (正文/链接/按钮仍走 PM 默认;源码态不聚焦隐藏的富文档树)。
+   * 左右白边:按点击高度落到对应行头/行尾(不滚到文末);上方 → 文首;下方 → 文末。
    */
   const focusEditorFromBlankArea = (event: React.MouseEvent<HTMLDivElement>) => {
-    if (event.button !== 0 || !editor || editor.isDestroyed) return;
+    if (event.button !== 0 || sourceMode || !editor || editor.isDestroyed) return;
     const target = event.target as HTMLElement;
     if (target.closest(".yz-editor-doc, a, button, input, textarea, select")) return;
     event.preventDefault();
@@ -684,14 +786,22 @@ export function YanzhiEditor({
       editor.commands.focus("end");
       return;
     }
-    // 左右 padding:X 夹进正文列,Y 保持 → 命中该行附近位置
+    // 左右留白(含滚动区外侧):X 夹进正文列,Y 保持 → 命中同一高度的行头/行尾
     const x = Math.min(Math.max(event.clientX, docRect.left + 1), docRect.right - 1);
-    const hit = view.posAtCoords({ left: x, top: y });
+    let hit: { pos: number } | null = null;
+    try {
+      hit = view.posAtCoords({ left: x, top: y });
+    } catch {
+      hit = null;
+    }
     if (hit) {
       editor.commands.focus(hit.pos, { scrollIntoView: false });
       return;
     }
-    editor.commands.focus("end");
+    // 块间缝隙等解析不到坐标的位置:按所在上下半区落文首/文末,避免一点缝隙就跳文末
+    editor.commands.focus(y < (docRect.top + docRect.bottom) / 2 ? "start" : "end", {
+      scrollIntoView: false,
+    });
   };
 
   useEffect(() => {
@@ -804,8 +914,8 @@ export function YanzhiEditor({
   // 派发挪进微任务:setContent 挂载 React NodeView(代码块/图片卡片)时 Tiptap
   // 内部走 flushSync,effect 里同步调会触发 React「lifecycle 里 flushSync」警告。
   // 去抖冲刷必须在 path 切换前完成(见 flushPendingRef);这里只丢弃定时器,避免旧稿回灌。
-  // Windows 切文档曾闪一下:旧文多画一帧 → setContent → 滚动从旧位置跳到恢复位。
-  // 换文期间 visibility:hidden 藏正文,滚动就位后再揭开,并用 preventScroll 聚焦。
+  // 换文档不再提前藏正文:旧文保持可见到换文帧,换文后新文以 yz-doc-enter 淡入,
+  // 滚动恢复由 restoreCursor 在背后钉住(用户几乎看不到修正),并用 preventScroll 聚焦。
   const lastLoadedRef = useRef(markdown);
   const lastLoadedPathRef = useRef<string | null | undefined>(contentPath);
   const lastLoadedEpochRef = useRef(contentEpoch);
@@ -814,10 +924,19 @@ export function YanzhiEditor({
       setContentLoading(false);
       return;
     }
+    const prevPath = lastLoadedPathRef.current;
+    const prevEpoch = lastLoadedEpochRef.current;
     // 空文档互切时 markdown 字面量相同,用装载代次区分真正换文;
     // 同文档改名只改 path、不改代次,不能把编辑器里的未回调去抖稿重载掉。
-    if (markdown === lastLoadedRef.current && contentEpoch === lastLoadedEpochRef.current) return;
+    if (markdown === lastLoadedRef.current && contentEpoch === prevEpoch) {
+      // 只换了 path(改名/另存为):记住新 path,后续同文档外部刷新才能认出是同一篇
+      lastLoadedPathRef.current = contentPath;
+      return;
+    }
     const path = contentPath;
+    // 同文档内容刷新(单文件外部修改后点「确定」重新加载):正文还是这一篇,原地替换。
+    // 不走换文那套「藏正文 + loading + 两帧等待 + 滚动归零」,否则会闪一下并跳回顶部。
+    const inPlaceRefresh = path != null && path === prevPath && contentEpoch === prevEpoch;
     window.clearTimeout(timerRef.current);
     window.clearTimeout(sourceTimerRef.current);
     lastLoadedRef.current = markdown;
@@ -831,8 +950,13 @@ export function YanzhiEditor({
     sourceDraftRef.current = markdown;
     setSourceDraft(markdown);
     const surface = contentSurfaceRef.current;
-    if (surface) surface.style.visibility = "hidden";
-    setContentLoading(shouldShowContentLoading(markdown));
+    // 骨架屏只给「大文档解析」;普通/缓存命中文档不再盖骨架屏,直接单帧换入并同步定位
+    const heavyParse = !inPlaceRefresh && shouldShowContentLoading(markdown);
+    setContentLoading(heavyParse);
+    if (surface?.isConnected) {
+      surface.style.visibility = "";
+      surface.classList.remove("yz-doc-fade", "yz-doc-enter");
+    }
     const primeFocus = () => {
       if (seq !== contentLoadSeqRef.current || editor.isDestroyed) return;
       if (sourceModeRef.current) {
@@ -845,27 +969,40 @@ export function YanzhiEditor({
         editor.view.focus();
       }
     };
+    let revealed = false;
     const revealContent = () => {
-      if (seq !== contentLoadSeqRef.current) return;
-      if (surface?.isConnected) surface.style.visibility = "";
+      if (revealed || seq !== contentLoadSeqRef.current) return;
+      revealed = true;
+      if (contentSurfaceRef.current) contentSurfaceRef.current.style.visibility = "";
       setContentLoading(false);
       if (path) onContentReadyRef.current?.(path);
     };
-    // 先让 loading 状态绘制一帧,再进入可能长时间占用主线程的解析/挂载。
-    // 两帧比 microtask 稳:第一帧提交 loading,第二帧开始重载正文。
-    let secondFrame = 0;
-    const firstFrame = window.requestAnimationFrame(() => {
-      secondFrame = window.requestAnimationFrame(() => {
+    if (inPlaceRefresh) {
+      // 同文档刷新:一帧后原地 setContent,不藏正文、不闪 loading、滚动位置保持不动
+      const frame = window.requestAnimationFrame(() => {
         if (editor.isDestroyed || seq !== contentLoadSeqRef.current) return;
         setFindBar(false);
         closeFind(editor);
-        const html = mdToHtml(markdown);
-        // emitUpdate:false:换文本身不进 onUpdate;选区在下一行手动恢复
-        editor.commands.setContent(html, { emitUpdate: false });
-        // 单一 PM 实例跨 tab 复用;setContent 不重置 plugin state,必须切断
-        // 上一篇文档的 undo 栈,否则新文档 Cmd/Ctrl+Z 会回到其他文件内容。
+        editor.commands.setContent(mdToHtml(markdown), { emitUpdate: false });
         clearEditorHistory(editor);
-        const scrollEl = scrollElRef.current;
+        primeFocus();
+        revealContent();
+      });
+      return () => window.cancelAnimationFrame(frame);
+    }
+    const swapContent = () => {
+      if (editor.isDestroyed || seq !== contentLoadSeqRef.current) return;
+      setFindBar(false);
+      closeFind(editor);
+      const html = mdToHtml(markdown);
+      // emitUpdate:false:换文本身不进 onUpdate;选区在下一行手动恢复
+      editor.commands.setContent(html, { emitUpdate: false });
+      // 单一 PM 实例跨 tab 复用;setContent 不重置 plugin state,必须切断
+      // 上一篇文档的 undo 栈,否则新文档 Cmd/Ctrl+Z 会回到其他文件内容。
+      clearEditorHistory(editor);
+      const scrollEl = scrollElRef.current;
+      if (heavyParse) {
+        // 大文档有骨架屏遮盖:等滚动在遮罩下稳定后再交叉淡出
         if (restore) {
           restoreCursor(
             editor,
@@ -880,7 +1017,27 @@ export function YanzhiEditor({
           primeFocus();
           revealContent();
         }
-      });
+        return;
+      }
+      // 缓存/普通文档:一帧内完成换入,选区与滚动同步落到目标位置,无骨架屏立即就绪
+      if (restore) {
+        restoreCursor(editor, restore, scrollEl, () => seq === contentLoadSeqRef.current);
+      } else if (scrollEl) {
+        scrollEl.scrollTop = 0;
+      }
+      primeFocus();
+      playSurfaceFade(surface);
+      revealContent();
+    };
+    if (!heavyParse) {
+      // 普通/缓存文档不等两帧白画 loading,一帧后即换入(脱离 effect 避免 NodeView flushSync 警告)
+      const frame = window.requestAnimationFrame(swapContent);
+      return () => window.cancelAnimationFrame(frame);
+    }
+    // 大文档解析会长时间占用主线程:先给骨架屏两帧绘制机会,再同步解析
+    let secondFrame = 0;
+    const firstFrame = window.requestAnimationFrame(() => {
+      secondFrame = window.requestAnimationFrame(swapContent);
     });
     return () => {
       window.cancelAnimationFrame(firstFrame);
@@ -899,8 +1056,9 @@ export function YanzhiEditor({
     // 首次挂载同样不给空文档制造 loading/滚动等待。
     const restore = isEmptyMarkdown(markdown) ? null : rawRestore;
     const surface = contentSurfaceRef.current;
-    if (surface) surface.style.visibility = "hidden";
-    setContentLoading(shouldShowContentLoading(markdown));
+    const heavyParse = shouldShowContentLoading(markdown);
+    // 首篇挂载正文已在 useEditor 里渲染好:小文档不藏正文、不亮骨架屏,直接同步定位
+    setContentLoading(heavyParse);
     const primeFocus = () => {
       if (seq !== contentLoadSeqRef.current || editor.isDestroyed) return;
       try {
@@ -909,21 +1067,34 @@ export function YanzhiEditor({
         editor.view.focus();
       }
     };
+    let revealed = false;
     const revealContent = () => {
-      if (seq !== contentLoadSeqRef.current) return;
+      if (revealed || seq !== contentLoadSeqRef.current) return;
+      revealed = true;
       if (surface?.isConnected) surface.style.visibility = "";
       setContentLoading(false);
       onContentReadyRef.current?.(contentPath);
     };
     if (restore) {
-      restoreCursor(
-        editor,
-        restore,
-        scrollElRef.current,
-        () => seq === contentLoadSeqRef.current,
-        primeFocus,
-        revealContent,
-      );
+      if (heavyParse) {
+        restoreCursor(
+          editor,
+          restore,
+          scrollElRef.current,
+          () => seq === contentLoadSeqRef.current,
+          primeFocus,
+          revealContent,
+        );
+      } else {
+        restoreCursor(
+          editor,
+          restore,
+          scrollElRef.current,
+          () => seq === contentLoadSeqRef.current,
+        );
+        primeFocus();
+        revealContent();
+      }
     } else {
       if (scrollElRef.current) scrollElRef.current.scrollTop = 0;
       primeFocus();
@@ -937,6 +1108,7 @@ export function YanzhiEditor({
           ref={bindScrollRef}
           data-editor-scroll="true"
           className="relative flex min-h-0 flex-1 flex-col overflow-y-auto [scrollbar-gutter:stable]"
+          onMouseDown={focusEditorFromBlankArea}
         >
           {/* relative 是 TableToolbar/ImageToolbar/AiChrome 浮层的定位锚;
               打字机加大上下留白,首行/文末也能滚到视口中线 */}
@@ -946,7 +1118,6 @@ export function YanzhiEditor({
             className={`relative mx-auto flex w-full ${EDITOR_COLUMN_CLASS} flex-1 flex-col px-16 ${
               typewriter && !sourceMode ? "pt-[42vh] pb-[58vh]" : "pt-5 pb-24"
             }`}
-            onMouseDown={focusEditorFromBlankArea}
           >
             {docHeader && <div className="mt-8 mb-10 shrink-0">{docHeader}</div>}
             {editor ? (
@@ -1028,6 +1199,7 @@ export function YanzhiEditor({
       {editor && showToolbar && (
         <EditorToolbar editor={editor} sourceMode={sourceMode} onToggleSource={toggleSourceMode} />
       )}
+      {topBanner}
       {editor && findBar && (
         <FindReplaceBar
           editor={editor}
@@ -1037,15 +1209,7 @@ export function YanzhiEditor({
           onClose={() => setFindBar(false)}
         />
       )}
-      {contentLoading && (
-        <div
-          role="status"
-          aria-label="正在打开文档"
-          className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center"
-        >
-          <Loader2 className="text-muted-foreground/75 size-6 animate-spin" aria-hidden />
-        </div>
-      )}
+      <DocLoadingVeil active={contentLoading || delayedReadingVeil} />
       {/* 统一右键菜单挂到整个正文滚动区(含留白与标题区):留白区右键不再落到系统默认菜单;
           表格菜单在更内层,preventDefault 后这里不重复弹。源码态/无编辑器不接管:
           菜单动作锚在富文档 PM 上,不能打到源码草稿。 */}

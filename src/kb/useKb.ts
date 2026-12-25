@@ -112,6 +112,10 @@ export function useKb(settings: AppSettings) {
   const [markdown, setMarkdown] = useState<string>("# 未命名文档\n");
   /** 正文装载代次:只在真正读取/呈现另一篇文档时递增;同文档改名不改代次。 */
   const [contentEpoch, setContentEpoch] = useState(0);
+  /** 正在从磁盘读取「未缓存」文档:编辑器显示 loading;命中 tab 缓存不置位,避免闪 */
+  const [docLoading, setDocLoading] = useState(false);
+  /** 读盘请求序号:并发打开时只让最后一次决定 docLoading 收尾 */
+  const docLoadingSeqRef = useRef(0);
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const [savedAt, setSavedAt] = useState("");
   const [recent, setRecent] = useState<RecentState>({ last: null, recent: [] });
@@ -456,12 +460,12 @@ export function useKb(settings: AppSettings) {
     docCacheRef.current.set(rel, content);
     setSaveState(saveStateNext);
     setDocError(null);
-    // 搜索/双链索引更新挪出关键路径:长文 tokenize 不挡首帧高亮与 setContent
-    queueMicrotask(() => {
-      if (pathRef.current !== rel) return;
+    // 搜索/双链索引更新放到宏任务:queueMicrotask 仍在浏览器绘制首帧之前执行,长文 tokenize 会卡住首帧。
+    // 索引按 rel 各自更新,不带 pathRef 判断,避免快速连开两篇时前一篇的索引被跳过。
+    window.setTimeout(() => {
       if (searchRef.current.size > 0) searchRef.current.add(rel, content, metaRef.current.docs[rel]?.tags);
       wikiRefIdx.current.update(rel, content);
-    });
+    }, 0);
     kbBackend.setLastDoc(rel).catch(() => {});
   }, []);
 
@@ -474,7 +478,11 @@ export function useKb(settings: AppSettings) {
         presentDoc(rel, cached);
         return true;
       }
+      // 未缓存:读盘期间旧正文还在屏上,先亮 loading 再切,避免点开像没反应
+      setDocLoading(true);
     }
+    // bypassCache(外部修改后静默重载)是同一篇原地刷新,不亮 loading
+    const seq = opts?.bypassCache ? docLoadingSeqRef.current : ++docLoadingSeqRef.current;
     try {
       const content = await kbBackend.readDoc(root, rel);
       presentDoc(rel, content);
@@ -483,6 +491,8 @@ export function useKb(settings: AppSettings) {
       console.error("[kb] 打开文档失败:", e);
       setDocError(rel);
       return false;
+    } finally {
+      if (seq === docLoadingSeqRef.current) setDocLoading(false);
     }
   }, [presentDoc]);
 
@@ -1770,6 +1780,7 @@ export function useKb(settings: AppSettings) {
     activeTabId,
     markdown,
     contentEpoch,
+    docLoading,
     saveState,
     savedAt,
     recent,

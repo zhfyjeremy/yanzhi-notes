@@ -15,6 +15,81 @@
   margin-inline: auto;
 }
 
+/* 换文档入场:旧正文保持可见到换文帧,新正文淡入轻抬,避免硬切与白屏空档 */
+@keyframes yz-doc-enter {
+  from {
+    opacity: 0;
+    transform: translateY(9px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.yz-doc-enter {
+  animation: yz-doc-enter 210ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 正文换入纯淡入(无位移):柔和不跳眼 */
+@keyframes yz-doc-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.yz-doc-fade {
+  animation: yz-doc-fade 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 文档装载过渡纸面:不透明纸色 + 缓慢呼吸骨架线,淡出 200ms 交叉衔接正文 */
+.yz-loading-veil {
+  background: var(--editor);
+  opacity: 1;
+  transition: opacity 200ms ease-out;
+}
+
+.yz-loading-veil-in {
+  animation: yz-veil-in 160ms ease-out both;
+}
+
+@keyframes yz-veil-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes yz-veil-breathe {
+  0%,
+  100% {
+    opacity: 0.4;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+.yz-veil-breathe {
+  animation: yz-veil-breathe 1.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .yz-doc-enter,
+  .yz-doc-fade,
+  .yz-loading-veil,
+  .yz-loading-veil-in,
+  .yz-veil-breathe {
+    animation: none;
+    transition: none;
+  }
+}
+
 /* 砚知正文排版(语雀式,初版):正文排版是颜值主战场,持续打磨 */
 .yz-editor-doc {
   outline: none;
@@ -97,11 +172,11 @@
 }
 
 .yz-editor-doc blockquote {
-  border-left: 3px solid var(--primary);
+  border-left: 2px solid color-mix(in oklab, var(--primary) 75%, transparent);
   border-radius: 0 var(--radius-md, 6px) var(--radius-md, 6px) 0;
-  padding: 0.3em 1em;
-  background: color-mix(in oklab, var(--primary) 4%, transparent);
-  color: var(--muted-foreground);
+  padding: 0.4em 1em;
+  background: color-mix(in oklab, var(--primary) 3.5%, transparent);
+  color: color-mix(in oklab, var(--foreground) 80%, var(--muted-foreground));
 }
 
 /* 提示块 Callout(§6.1.1):类型浅底 + 左色条;色值是 --callout-* design token */
@@ -624,6 +699,22 @@
 /* markup 家族(HTML/Vue/JSX):标签名与属性名 */
 .yz-editor-doc .yz-tok-tag { color: var(--code-tag); }
 .yz-editor-doc .yz-tok-attr { color: var(--code-attr); }
+
+/* 代码块选区:系统默认选区在深色代码块上是浅底,盖住浅色语法字看不清;
+   改为按当前代码主题做高对比反色(前景色出底 + 代码底色出字),不管原文是
+   白色还是彩色 token,选中期间都保证清晰 */
+.yz-editor-doc pre::selection,
+.yz-editor-doc pre ::selection,
+.yz-editor-doc .yz-code-card::selection,
+.yz-editor-doc .yz-code-card ::selection {
+  background: color-mix(
+    in oklab,
+    var(--code-fg, var(--foreground)) 82%,
+    var(--code-bg, var(--muted))
+  );
+  color: var(--code-bg, var(--muted));
+  -webkit-text-fill-color: var(--code-bg, var(--muted));
+}
 
 .yz-editor-doc code {
   font-family: var(--font-mono);

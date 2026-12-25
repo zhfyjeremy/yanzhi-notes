@@ -274,14 +274,16 @@ export function TocPanel({
               aria-current={activePos === heading.pos ? "location" : undefined}
               onClick={() => jumpTo(heading.pos)}
               className={cn(
-                "hover:bg-hover block w-full cursor-pointer truncate rounded-md px-2 py-1.5 text-left text-xs leading-5 transition-colors",
+                "hover:bg-hover relative block w-full cursor-pointer truncate rounded-md py-1.5 pr-2 text-left text-xs leading-5 transition-colors",
                 activePos === heading.pos
-                  ? "bg-raised text-foreground ring-primary/15 font-medium ring-1"
+                  ? "bg-selection text-primary after:absolute after:inset-y-2 after:left-0 after:w-0.5 after:rounded-full after:bg-primary after:content-[''] font-medium"
                   : searchOpen && searchActive === i
                     ? "bg-selection text-foreground"
-                  : "text-muted-foreground hover:text-foreground",
+                  : heading.text
+                    ? "text-muted-foreground hover:text-foreground"
+                    : "text-muted-foreground/50 italic hover:text-muted-foreground",
               )}
-              style={{ paddingLeft: 8 + (heading.level - 1) * 12 }}
+              style={{ paddingLeft: 12 + (heading.level - 1) * 12 }}
               title={heading.text}
             >
               {heading.text || "无标题"}

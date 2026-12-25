@@ -75,6 +75,10 @@
   --callout-caution: hsl(4 78% 44%);
   --callout-caution-bg: hsl(4 70% 96%);
 
+  /* 编辑器顶部提示条(如单文件外部修改确认):浅暖底 + 深棕字,保证小字号对比 */
+  --banner-warning: hsl(24 90% 22%);
+  --banner-warning-bg: hsl(40 100% 94%);
+
   /* Markdown 源码模式专用语义色;代码块 token 直接复用排版视图 Shiki 的 --code-* 色槽 */
   --source-h1: hsl(204 88% 34%);
   --source-h2: hsl(190 68% 28%);
@@ -161,6 +165,9 @@
   --callout-warning-bg: hsl(30 28% 15%);
   --callout-caution: hsl(4 72% 68%);
   --callout-caution-bg: hsl(4 26% 15%);
+
+  --banner-warning: hsl(40 100% 78%);
+  --banner-warning-bg: hsl(32 40% 17%);
 
   /* Markdown 源码模式专用语义色;代码块 token 直接复用排版视图 Shiki 的 --code-* 色槽 */
   --source-h1: hsl(200 92% 72%);
@@ -366,8 +373,7 @@ body {
   font-family: var(--font-sans);
 }
 
-/* 欢迎页:墨色工作台上的宣纸卡。纹理和光晕只做深度,不引入第二色源。 */
-.welcome-shell,
+/* 工作区背景:低对比光晕只做深度,不引入第二色源(欢迎页采用纯色台面,不挂光晕) */
 .app-shell {
   background:
     radial-gradient(
@@ -386,9 +392,10 @@ body {
   background-size: auto, auto;
 }
 
-/* 文件名标题:跟随正文字号缩放,并保持明显大于正文 h1(1.9em) */
+/* 文件名标题:跟随正文字号缩放,明显大于正文 h1(1.9em)但不过度膨胀,长标题配 text-wrap:pretty 防末行孤字 */
 .yz-doc-title {
-  font-size: calc(var(--editor-font-size, 16px) * 2.55);
+  font-size: calc(var(--editor-font-size, 16px) * 2);
+  text-wrap: pretty;
 }
 
 /* 欢迎页「砚沿」:双环出血挂在右上角,极低对比,只给台面一个视觉锚点 */
@@ -427,12 +434,11 @@ body {
  * 组件用 shell-main / shell-panel / shell-status 作挂点,避免散落条件 class。
  */
 :root[data-ui-style="flat"] {
-  /* 台面色由 applyTheme(desk) 写入;此处只定 chrome 圆角 */
-  --chrome-radius: var(--radius-md, 0.5rem);
+  /* 台面色由 applyTheme(desk) 写入;此处只定 chrome 圆角(6px,比卡片模式更利落) */
+  --chrome-radius: 0.375rem;
 }
 
-:root[data-ui-style="flat"] .app-shell,
-:root[data-ui-style="flat"] .welcome-shell {
+:root[data-ui-style="flat"] .app-shell {
   /* 平铺:去掉台面光晕,只留纯色工作面 */
   background: var(--workspace);
 }
@@ -446,20 +452,16 @@ body {
   border-radius: 0 !important;
   box-shadow: none !important;
   border-color: var(--border) !important;
-}
-
-/* 相邻面板合并竖线,避免双线 */
-:root[data-ui-style="flat"] .shell-panel + .shell-panel {
-  border-left-width: 0 !important;
+  /* 底横线统一由状态栏顶边框画,避免面板底边 + 状态栏顶边叠成 2px 双线 */
+  border-bottom-width: 0 !important;
 }
 
 :root[data-ui-style="flat"] .shell-status {
   margin: 0 !important;
   border-radius: 0 !important;
   box-shadow: none !important;
-  border-left: none !important;
-  border-right: none !important;
-  border-bottom: none !important;
+  border-color: var(--border) !important;
+  border-width: 1px 0 0 0 !important;
   background: var(--workspace);
 }
 
@@ -483,16 +485,21 @@ body {
 }
 
 :root[data-ui-style="flat"] .chrome-tree-row-active {
-  background: color-mix(in oklab, var(--primary) 10%, transparent) !important;
+  /* 浅色底选中、不画左侧色条(既定决策);8% 主色比胶囊浮起更贴合平铺 */
+  background: color-mix(in oklab, var(--primary) 8%, transparent) !important;
   outline: none;
-  /* 盖掉 Tailwind ring + 改成左侧色条 */
   --tw-ring-shadow: 0 0 #0000 !important;
   --tw-ring-offset-shadow: 0 0 #0000 !important;
-  box-shadow: inset 2px 0 0 0 var(--primary) !important;
+  box-shadow: none !important;
 }
 
 :root[data-ui-style="flat"] .chrome-trash {
   border-radius: var(--chrome-radius) !important;
+  border-color: transparent !important;
+}
+
+:root[data-ui-style="flat"] .chrome-trash:hover {
+  background: color-mix(in oklab, var(--foreground) 4%, transparent);
 }
 
 :root[data-ui-style="flat"] .chrome-trash-filled {
@@ -501,14 +508,44 @@ body {
   box-shadow: none !important;
 }
 
-/* 左栏分隔线两侧的边框合并到 resizer 自身,
-   否则面板边框 + 1px resizer + 面板边框会叠成约 3px 粗线。 */
-.shell-panel:has(+ [data-resizer="sidebar"]) {
+/* 平铺:线框更硬朗,表格容器圆角收小(卡片模式保持 var(--radius-md)=8px) */
+:root[data-ui-style="flat"] .yz-editor-doc .tableWrapper {
+  border-radius: 0.25rem;
+}
+
+/* 左栏与正文之间的边框合并到 resizer 自身(仅平铺模式);
+   右侧面板与正文之间没有 resizer,保留 aside 自身的 1px 左边框作分隔 */
+:root[data-ui-style="flat"] .shell-panel:has(+ [data-resizer="sidebar"]) {
   border-right-width: 0 !important;
 }
 
-[data-resizer="sidebar"] + .shell-panel {
+:root[data-ui-style="flat"] [data-resizer="sidebar"] + .shell-panel {
   border-left-width: 0 !important;
+}
+
+/* ---- 卡片模式精修:只作用 card,平铺模式完全不受影响 ---- */
+:root[data-ui-style="card"] .app-shell {
+  /* 月白等浅色台面微沉 4% 前景色,让纯白卡片从台面上显形;深色下卡片仍亮于台面 */
+  background: color-mix(in oklab, var(--workspace) 96%, var(--foreground) 4%);
+}
+
+:root[data-ui-style="card"] .shell-panel {
+  border-radius: 0.75rem;
+  border-color: var(--border);
+  box-shadow:
+    0 1px 2px color-mix(in oklab, var(--foreground) 5%, transparent),
+    0 10px 26px -20px color-mix(in oklab, var(--foreground) 16%, transparent);
+}
+
+:root[data-ui-style="card"] .shell-status {
+  border-radius: 0.625rem;
+  border-color: var(--border);
+  box-shadow: 0 1px 2px color-mix(in oklab, var(--foreground) 4%, transparent);
+}
+
+:root[data-ui-style="card"] .chrome-toolbar {
+  border-color: var(--border-subtle);
+  box-shadow: 0 1px 3px color-mix(in oklab, var(--foreground) 6%, transparent);
 }
 
 /* 工具栏:底部分隔线仍通栏;按钮落在正文同宽的列里,不再贴面板左缘 */
@@ -536,6 +573,34 @@ body {
   box-shadow: none !important;
   background: transparent !important;
   padding-inline: 0 !important;
+}
+
+/* 平铺标签栏:浅灰轨道托出白底激活标签 + 两侧发丝边线 + 底部主色线,方角无阴影 */
+:root[data-ui-style="flat"] .chrome-tabs {
+  background: color-mix(in oklab, var(--foreground) 4.5%, var(--workspace));
+  border-bottom-color: var(--border);
+}
+
+:root[data-ui-style="flat"] .chrome-tab {
+  border-radius: 0;
+}
+
+:root[data-ui-style="flat"] .chrome-tab:hover {
+  background-color: color-mix(in oklab, var(--foreground) 5%, transparent);
+}
+
+:root[data-ui-style="flat"] .chrome-tab-active,
+:root[data-ui-style="flat"] .chrome-tab-active:hover {
+  background-color: var(--editor);
+  color: var(--foreground);
+  font-weight: 600;
+  box-shadow: inset 1px 0 0 var(--border), inset -1px 0 0 var(--border);
+}
+
+:root[data-ui-style="flat"] .chrome-tab-active::after {
+  inset-inline: 0.5rem;
+  bottom: -4px;
+  border-radius: 0;
 }
 
 /* 面包屑行内后退/前进:flat 下去掉多余抬升感 */
@@ -569,35 +634,9 @@ body {
   animation: welcome-icon-settle 320ms cubic-bezier(0.22, 1, 0.36, 1) 30ms both;
 }
 
-.welcome-action {
-  animation: welcome-action-rise 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.welcome-action:nth-child(1) {
-  animation-delay: 80ms;
-}
-
-.welcome-action:nth-child(2) {
-  animation-delay: 130ms;
-}
-
-.welcome-action:nth-child(3) {
-  animation-delay: 180ms;
-}
-
 .welcome-note {
-  animation: welcome-note-fade 240ms ease-out 250ms both;
+  animation: welcome-note-fade 240ms ease-out 150ms both;
 }
-
-.welcome-recent-card {
-  animation: welcome-recent-rise 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.welcome-recent-card:nth-child(1) { animation-delay: 280ms; }
-.welcome-recent-card:nth-child(2) { animation-delay: 325ms; }
-.welcome-recent-card:nth-child(3) { animation-delay: 370ms; }
-.welcome-recent-card:nth-child(4) { animation-delay: 415ms; }
-.welcome-recent-card:nth-child(5) { animation-delay: 460ms; }
 
 @keyframes welcome-rise {
   from {
@@ -625,17 +664,6 @@ body {
   }
 }
 
-@keyframes welcome-action-rise {
-  from {
-    opacity: 0;
-    transform: translateY(12px) scale(0.985);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
 @keyframes welcome-note-fade {
   from {
     opacity: 0;
@@ -647,24 +675,11 @@ body {
   }
 }
 
-@keyframes welcome-recent-rise {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .welcome-rise,
   .welcome-rise-delayed,
   .welcome-icon,
-  .welcome-action,
-  .welcome-note,
-  .welcome-recent-card {
+  .welcome-note {
     animation: none;
   }
 }
@@ -715,10 +730,49 @@ body {
   }
 }
 
+@keyframes yz-banner-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes yz-banner-out {
+  from {
+    opacity: 1;
+    max-height: 96px;
+    padding-top: 0.25rem;
+    padding-bottom: 0.25rem;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    max-height: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    transform: translateY(-6px);
+  }
+}
+
+.yz-banner-in {
+  animation: yz-banner-in 200ms ease-out;
+}
+
+.yz-banner-out {
+  overflow: hidden;
+  animation: yz-banner-out 180ms ease-in forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .yz-ai-running-chip,
   .yz-ai-dot,
-  .yz-ai-spark {
+  .yz-ai-spark,
+  .yz-banner-in,
+  .yz-banner-out {
     animation: none;
   }
 }

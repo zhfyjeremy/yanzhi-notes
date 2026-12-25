@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   ChevronDown,
@@ -18,6 +18,7 @@ import {
   Save,
   SaveAll,
   Trash2,
+  TriangleAlert,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -117,12 +118,40 @@ interface SingleFileWorkspaceProps {
 export function SingleFileWorkspace(props: SingleFileWorkspaceProps) {
   const { single } = props;
   const [cleanupOpen, setCleanupOpen] = useState(false);
+  // 外部修改提示条:点击忽略/确定后先播完退场动画再卸载
+  const externalBannerVisible = single.externalUpdate && !single.missing;
+  const [externalBannerPhase, setExternalBannerPhase] = useState<"hidden" | "open" | "closing">(
+    "hidden",
+  );
+  const externalBannerTimer = useRef<number | null>(null);
+  useEffect(() => {
+    if (externalBannerVisible) {
+      if (externalBannerTimer.current != null) {
+        window.clearTimeout(externalBannerTimer.current);
+        externalBannerTimer.current = null;
+      }
+      setExternalBannerPhase("open");
+      return;
+    }
+    if (externalBannerPhase !== "open") return;
+    setExternalBannerPhase("closing");
+    externalBannerTimer.current = window.setTimeout(() => {
+      externalBannerTimer.current = null;
+      setExternalBannerPhase("hidden");
+    }, 180);
+  }, [externalBannerVisible, externalBannerPhase]);
+  useEffect(
+    () => () => {
+      if (externalBannerTimer.current != null) window.clearTimeout(externalBannerTimer.current);
+    },
+    [],
+  );
   // 源码态大纲:PM 树只是隐藏镜像,标题/定位必须走 CodeMirror 侧控制器(知识库模式同口径)
   const [sourceOutlineController, setSourceOutlineController] =
     useState<MarkdownSourceOutlineController | null>(null);
   // 标题与正文同滚动列(语雀式);单文件无文档图标,重命名仍走「另存为」
   const singleDocHeader = (
-    <h1 className="yz-doc-title min-w-0 whitespace-pre-wrap break-words leading-snug font-semibold tracking-[-0.03em]">
+    <h1 className="yz-doc-title min-w-0 whitespace-pre-wrap break-words font-semibold leading-[1.3] tracking-[-0.02em]">
       {single.fileStem || "未命名文档"}
     </h1>
   );
@@ -330,6 +359,37 @@ export function SingleFileWorkspace(props: SingleFileWorkspaceProps) {
               onReady={props.onReady}
               scrollContainerRef={props.scrollRef}
               docHeader={singleDocHeader}
+              contentPath={single.filePath}
+              topBanner={
+                externalBannerPhase !== "hidden" ? (
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className={cn(
+                      "bg-[var(--banner-warning-bg)] text-[var(--banner-warning)] flex shrink-0 items-center justify-center gap-2.5 overflow-hidden px-4 py-1 text-xs",
+                      externalBannerPhase === "closing" ? "yz-banner-out" : "yz-banner-in",
+                    )}
+                  >
+                    <TriangleAlert className="size-3.5 shrink-0" aria-hidden="true" />
+                    <span className="min-w-0">原始文件内容发生变化，是否重新加载？</span>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="text-[var(--banner-warning)] hover:text-[var(--banner-warning)] hover:bg-[color-mix(in_oklab,var(--banner-warning)_12%,transparent)] h-6 shrink-0 px-2.5"
+                      onClick={single.dismissExternalUpdate}
+                    >
+                      忽略
+                    </Button>
+                    <Button
+                      size="sm"
+                      className="h-6 shrink-0 px-3"
+                      onClick={() => void single.confirmExternalReload()}
+                    >
+                      确定
+                    </Button>
+                  </div>
+                ) : null
+              }
               onImageFiles={props.onImageFiles}
               onPickImage={props.onPickImage}
               onPickAttachment={props.onPickAttachment}

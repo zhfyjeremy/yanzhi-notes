@@ -26,6 +26,8 @@ interface SearchBoxProps {
   onTagFilter: (tag: string | null) => void;
   /** ⌘/Ctrl+P 空搜索态展示的最近打开文档(当前知识库) */
   recentDocs: { path: string; name: string; dir: string }[];
+  /** 搜索词变化上报(左栏据此在搜索时隐藏目录页入口等辅助项) */
+  onQueryChange?: (query: string) => void;
 }
 
 const DEBOUNCE_MS = 160;
@@ -41,8 +43,13 @@ export function SearchBox({
   activeTag,
   onTagFilter,
   recentDocs,
+  onQueryChange,
 }: SearchBoxProps) {
   const [query, setQuery] = useState("");
+
+  useEffect(() => {
+    onQueryChange?.(query);
+  }, [query, onQueryChange]);
 
   // ⌘/Ctrl+P 聚焦搜索框(快捷键在 App 层,信号走模块级 handler 跨层)
   useEffect(() => {

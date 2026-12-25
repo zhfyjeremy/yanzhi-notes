@@ -140,6 +140,11 @@ interface DocTreeProps {
   width?: number;
   /** 拖动中为 true:父级据此关掉 width transition,保证跟手 */
   resizing?: boolean;
+  /* ---- 首页入口(左栏独立一行,与知识库菜单平级) ---- */
+  /** 当前主区域是否正在显示知识库首页(高亮入口行) */
+  catalogOpen?: boolean;
+  /** 切换首页;未传则不渲染入口行 */
+  onToggleCatalog?: () => void;
 }
 
 export type DropZone = "before" | "after" | "into";
@@ -194,7 +199,7 @@ function TrashGlyph({ className }: { className?: string }) {
 /**
  * 树行实心文件夹:无描边外框,纯填色剪影;open 用前盖分层区分展开。
  */
-function FolderGlyph({ open = false, className }: { open?: boolean; className?: string }) {
+export function FolderGlyph({ open = false, className }: { open?: boolean; className?: string }) {
   return (
     <svg viewBox="0 0 16 16" fill="currentColor" className={className} aria-hidden>
       {open ? (
@@ -216,7 +221,7 @@ function FolderGlyph({ open = false, className }: { open?: boolean; className?: 
  * 树行文档:浅底 + 描边纸页(非纯实心),折角与两道文线保持可读。
  * 颜色由外层 currentColor 控制——未选 muted、当前 primary。
  */
-function DocGlyph({ className }: { className?: string }) {
+export function DocGlyph({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 16 16" fill="none" className={className} aria-hidden>
       <path
@@ -455,9 +460,9 @@ function TreeRow({
           "border-primary/50 bg-primary/10 flex w-full items-center gap-1.5 rounded-lg border border-dashed py-1 pr-2 text-[13px]",
           node.isDir ? "min-h-9" : "min-h-8",
         )}
-        style={{ paddingLeft: 2 }}
+        style={{ paddingLeft: 12 }}
       >
-        <span className="size-5 shrink-0" aria-hidden />
+        {selectionMode && <span className="size-5 shrink-0" aria-hidden />}
         <span
           className={cn(
             "flex size-5 shrink-0 items-center justify-center",
@@ -479,7 +484,7 @@ function TreeRow({
   const active = !node.isDir && node.path === currentPath;
   const isCollapsed = collapsed.has(node.path);
   // 缩进由子树导轨承担,行自身保持同一安全边;深度参数仅继续传给递归组件
-  const pad = { paddingLeft: 2 };
+  const pad = { paddingLeft: 12 };
   const hint = dropHint?.path === node.path ? dropHint.zone : null;
   const iconId = iconMap.get(node.path);
   const CustomIcon = treeIconComponent(iconId);
@@ -553,7 +558,7 @@ function TreeRow({
             className={cn(
               "chrome-tree-row group relative flex w-full cursor-pointer items-center gap-1.5 rounded-lg py-1 pr-2 text-left text-[13px] transition-colors",
               // 当前文档用 raised 白底+主色描边;批量选择时关掉胶囊/左色条,避免和勾选框挤成紫边残影
-              // (平铺风格由 [data-ui-style=flat] .chrome-tree-row-active 改成左条选中)
+              // (平铺风格由 [data-ui-style=flat] .chrome-tree-row-active 统一为轻量底色选中)
               selected
                 ? "bg-selection text-foreground"
                 : active && !selectionMode
@@ -597,29 +602,30 @@ function TreeRow({
               }
             }}
           >
-            {node.isDir || !selectionMode ? (
-              <span className="size-5 shrink-0" aria-hidden />
-            ) : (
-              <button
-                type="button"
-                aria-label={selected ? `取消选择「${node.name}」` : `选择「${node.name}」`}
-                aria-pressed={selected}
-                className={cn(
-                  "text-muted-foreground hover:text-primary flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-md",
-                  selected && "text-primary",
-                )}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onToggleSelect(node.path, false);
-                }}
-              >
-                {selected ? (
-                  <CheckSquare2 className="size-3.5" strokeWidth={2} />
-                ) : (
-                  <Square className="size-3.5" strokeWidth={2} />
-                )}
-              </button>
-            )}
+            {selectionMode &&
+              (node.isDir ? (
+                <span className="size-5 shrink-0" aria-hidden />
+              ) : (
+                <button
+                  type="button"
+                  aria-label={selected ? `取消选择「${node.name}」` : `选择「${node.name}」`}
+                  aria-pressed={selected}
+                  className={cn(
+                    "text-muted-foreground hover:text-primary flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-md",
+                    selected && "text-primary",
+                  )}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onToggleSelect(node.path, false);
+                  }}
+                >
+                  {selected ? (
+                    <CheckSquare2 className="size-3.5" strokeWidth={2} />
+                  ) : (
+                    <Square className="size-3.5" strokeWidth={2} />
+                  )}
+                </button>
+              ))}
             {node.isDir ? (
               <>
                 <span
@@ -648,7 +654,7 @@ function TreeRow({
                 className={cn(
                   "flex size-5 shrink-0 items-center justify-center rounded-md transition-colors",
                   active
-                    ? "bg-primary/10 text-primary"
+                    ? "text-primary"
                     : "text-muted-foreground group-hover:text-foreground/70",
                 )}
               >
@@ -813,7 +819,7 @@ function TreeRow({
         </ContextMenuContent>
       </ContextMenu>
       {node.isDir && !isCollapsed && (
-        <div className="border-border-subtle/70 ml-[13px] mt-0.5 min-w-0 border-l pl-0.5">
+        <div className="border-border-subtle/70 ml-5 mt-0.5 min-w-0 border-l pl-0.5">
           {node.children.map((child) => (
             <TreeRow
               key={child.path}
@@ -909,6 +915,8 @@ export function DocTree({
   onToast,
   width,
   resizing,
+  catalogOpen = false,
+  onToggleCatalog,
 }: DocTreeProps) {
   const dragPath = useRef<string | null>(null);
   const [dropHint, setDropHintState] = useState<{ path: string; zone: DropZone } | null>(null);
@@ -1228,6 +1236,12 @@ export function DocTree({
     return parts.slice(0, -1).join("/");
   }, [root]);
   const moveFolders = useMemo(() => foldersOf(tree), [tree]);
+  const totalDocCount = useMemo(() => {
+    const count = (nodes: TreeNode[]): number =>
+      nodes.reduce((sum, n) => sum + (n.isDir ? count(n.children) : 1), 0);
+    return count(tree);
+  }, [tree]);
+  const [searchQuery, setSearchQuery] = useState("");
   const navRef = useRef<HTMLElement>(null);
   const [selectedPaths, setSelectedPaths] = useState<Set<string>>(new Set());
   const [selectionMode, setSelectionMode] = useState(false);
@@ -1627,7 +1641,33 @@ export function DocTree({
         activeTag={tagFilter}
         onTagFilter={onTagFilter}
         recentDocs={recentDocs}
+        onQueryChange={setSearchQuery}
       />
+        {/* 首页入口:搜索框正下方的伪目录行;搜索中输入时隐藏,避免被误当成搜索范围 */}
+      {onToggleCatalog && !selectionMode && !searchQuery.trim() && (
+        <div className="px-2.5 pb-2">
+          <button
+            type="button"
+            aria-label={catalogOpen ? "返回文档" : "打开知识库首页"}
+            aria-pressed={catalogOpen}
+            onClick={onToggleCatalog}
+            className={cn(
+              "flex h-8 w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 text-xs transition-colors",
+              catalogOpen
+                ? "bg-primary/[0.07] text-primary font-medium"
+                : "text-muted-foreground hover:bg-hover hover:text-foreground",
+            )}
+          >
+            <House className="size-3.5 shrink-0" aria-hidden />
+            <span className="min-w-0 truncate">{catalogOpen ? "返回文档" : "首页"}</span>
+            {!catalogOpen && (
+              <span className="ml-auto shrink-0 text-[11px] tabular-nums opacity-70">
+                共 {totalDocCount} 篇
+              </span>
+            )}
+          </button>
+        </div>
+      )}
       <ContextMenu>
         <ContextMenuTrigger asChild>
           <nav

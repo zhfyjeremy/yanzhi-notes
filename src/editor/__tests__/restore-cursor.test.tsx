@@ -99,6 +99,43 @@ describe("YanzhiEditor 文档装载", () => {
     expect(container.querySelector('[role="status"][aria-label="正在打开文档"]')).toBeNull();
   });
 
+  it("同文档外部刷新原地替换,不藏正文、不闪 loading、不重置滚动", async () => {
+    const { container, root } = renderInitial();
+    await act(async () => {
+      for (let i = 0; i < 20; i++) {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
+    });
+    const surface = container.querySelector<HTMLElement>("[data-code-theme]")!;
+    const scroll = container.querySelector<HTMLElement>('[data-editor-scroll="true"]')!;
+    scroll.scrollTop = 120;
+
+    act(() =>
+      root.render(
+        createElement(YanzhiEditor, {
+          markdown: "# 新标题\n\n正文",
+          contentPath: "notes/a.md",
+          onReady: (editor: Editor) => {
+            readyEditor = editor;
+          },
+          onContentReady: (path: string) => contentReady.push(path),
+        }),
+      ),
+    );
+    // 换文才做的「藏正文 + loading」在外部刷新时都不该出现
+    expect(container.querySelector('[role="status"][aria-label="正在打开文档"]')).toBeNull();
+    expect(surface.style.visibility).toBe("");
+
+    await act(async () => {
+      for (let i = 0; i < 5; i++) {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
+    });
+    expect(readyEditor?.state.doc.textContent).toContain("新标题");
+    expect(surface.style.visibility).toBe("");
+    expect(scroll.scrollTop).toBe(120);
+  });
+
   it("首篇挂载时恢复保存的选区与滚动位置", async () => {
     const { container } = renderInitial();
 
@@ -124,5 +161,109 @@ describe("YanzhiEditor 文档装载", () => {
       }
     });
     expect(scroll?.scrollTop).toBe(77);
+  });
+
+  it("160ms 内完成的外部读盘不显示 loading 遮罩,避免一闪而过", async () => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    roots.push(root);
+    const renderWith = (contentReading: boolean) => (
+      <YanzhiEditor
+        markdown={"普通短文档内容"}
+        contentPath="notes/fast.md"
+        contentReading={contentReading}
+      />
+    );
+    act(() => {
+      root.render(renderWith(false));
+    });
+    act(() => {
+      root.render(renderWith(true));
+    });
+    expect(container.querySelector('[role="status"][aria-label="正在打开文档"]')).toBeNull();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 60));
+    });
+    act(() => {
+      root.render(renderWith(false));
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 220));
+    });
+    expect(container.querySelector('[role="status"][aria-label="正在打开文档"]')).toBeNull();
+  });
+
+  it("慢速读盘超过延迟才亮纸面遮罩,亮起后至少停留再平滑淡出卸载", async () => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    roots.push(root);
+    const renderWith = (contentReading: boolean) => (
+      <YanzhiEditor
+        markdown={"普通短文档内容"}
+        contentPath="notes/slow.md"
+        contentReading={contentReading}
+      />
+    );
+    act(() => {
+      root.render(renderWith(true));
+    });
+    expect(container.querySelector('[role="status"][aria-label="正在打开文档"]')).toBeNull();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 210));
+    });
+    expect(container.querySelector('[role="status"][aria-label="正在打开文档"]')).not.toBeNull();
+
+    // 遮罩刚亮 50ms 就读完了:最短停留保护让它继续亮着,避免「刚亮就灭」闪断
+    act(() => {
+      root.render(renderWith(false));
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 60));
+    });
+    expect(container.querySelector('[role="status"][aria-label="正在打开文档"]')).not.toBeNull();
+
+    // 到 400ms 左右满最短停留:立即摘掉 role=status 进入 210ms 淡出,淡出结束后彻底卸载
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 180));
+    });
+    expect(container.querySelector('[role="status"][aria-label="正在打开文档"]')).toBeNull();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 260));
+    });
+    expect(container.querySelector(".yz-loading-veil")).toBeNull();
+  });
+
+  it("普通/缓存小文档带非顶部恢复点切换时不显示骨架屏,一帧换入后滚动已就位", async () => {
+    const { container, root } = renderInitial();
+    await act(async () => {
+      for (let i = 0; i < 10; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+    });
+    const scroll = container.querySelector<HTMLElement>('[data-editor-scroll="true"]')!;
+
+    act(() =>
+      root.render(
+        createElement(YanzhiEditor, {
+          markdown: "# 缓存的第二篇\n\n直接内容",
+          contentPath: "notes/cached-b.md",
+          contentEpoch: 1,
+          getRestoreCursor: () => ({ pos: 4, scrollTop: 240 }),
+          onReady: (editor: Editor) => {
+            readyEditor = editor;
+          },
+          onContentReady: (path: string) => contentReady.push(path),
+        }),
+      ),
+    );
+    expect(container.querySelector('[role="status"][aria-label="正在打开文档"]')).toBeNull();
+
+    await act(async () => {
+      for (let i = 0; i < 3; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+    });
+    expect(readyEditor?.state.doc.textContent).toContain("缓存的第二篇");
+    expect(scroll.scrollTop).toBe(240);
+    expect(container.querySelector('[role="status"][aria-label="正在打开文档"]')).toBeNull();
+    expect(contentReady).toContain("notes/cached-b.md");
   });
 });

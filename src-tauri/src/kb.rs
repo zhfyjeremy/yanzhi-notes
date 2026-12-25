@@ -18,6 +18,19 @@ pub struct TreeNode {
     #[serde(rename = "isDir")]
     pub is_dir: bool,
     pub children: Vec<TreeNode>,
+    /// 创建时间(unix 毫秒;目录页展示用,取不到为 null)
+    #[serde(rename = "createdAt")]
+    pub created_at: Option<i64>,
+    /// 最近修改时间(unix 毫秒;目录页展示用,取不到为 null)
+    #[serde(rename = "updatedAt")]
+    pub updated_at: Option<i64>,
+}
+
+/// fs 时间 → unix 毫秒(平台不支持/时钟异常返回 None,不阻断扫描)
+fn unix_ms(t: std::io::Result<SystemTime>) -> Option<i64> {
+    t.ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_millis() as i64)
 }
 
 fn err<E: std::fmt::Display>(e: E) -> String {
@@ -94,6 +107,9 @@ fn scan_dir(root: &Path, dir: &Path) -> Result<Vec<TreeNode>, String> {
             continue;
         }
         let ft = entry.file_type().map_err(err)?;
+        let meta = entry.metadata().ok();
+        let created_at = meta.as_ref().and_then(|m| unix_ms(m.created()));
+        let updated_at = meta.as_ref().and_then(|m| unix_ms(m.modified()));
         if ft.is_dir() {
             let children = scan_dir(root, &entry.path())?;
             folders.push(TreeNode {
@@ -101,6 +117,8 @@ fn scan_dir(root: &Path, dir: &Path) -> Result<Vec<TreeNode>, String> {
                 path: rel_posix(root, &entry.path()),
                 is_dir: true,
                 children,
+                created_at,
+                updated_at,
             });
         } else if name.to_lowercase().ends_with(".md") {
             docs.push(TreeNode {
@@ -111,6 +129,8 @@ fn scan_dir(root: &Path, dir: &Path) -> Result<Vec<TreeNode>, String> {
                 path: rel_posix(root, &entry.path()),
                 is_dir: false,
                 children: Vec::new(),
+                created_at,
+                updated_at,
             });
         }
     }
@@ -529,6 +549,31 @@ pub fn import_dropped_markdown(
     Ok(abs.to_string_lossy().to_string())
 }
 
+/// 事件路径是否指向目标文件。不直接比较字符串:
+/// - Windows 上 canonicalize 带 `\\?\` 前缀、大小写可能不同;
+/// - macOS 上 `/var` 与 `/private/var` 符号链接也可能让两侧写法不一致。
+/// 父目录各自 canonicalize 后比较(父目录必然存在),文件名按平台规则比较。
+fn event_targets_file(event_path: &Path, target: &Path) -> bool {
+    let same_parent = match (event_path.parent(), target.parent()) {
+        (Some(a), Some(b)) => matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b),
+        _ => false,
+    };
+    if !same_parent {
+        return false;
+    }
+    match (event_path.file_name(), target.file_name()) {
+        (Some(a), Some(b)) => {
+            let (a, b) = (a.to_string_lossy(), b.to_string_lossy());
+            if cfg!(windows) {
+                a.eq_ignore_ascii_case(&b)
+            } else {
+                a == b
+            }
+        }
+        _ => false,
+    }
+}
+
 /// 监听文件所在目录(非递归):原子替换/删除/移动都能收到事件,只发射目标文件
 #[tauri::command]
 pub fn watch_single_file(app: tauri::AppHandle, path: &str) -> Result<(), String> {
@@ -540,6 +585,9 @@ pub fn watch_single_file(app: tauri::AppHandle, path: &str) -> Result<(), String
         return Err("仅支持 Markdown 文件".into());
     }
     let parent = target.parent().ok_or("无父目录")?.to_path_buf();
+    // 发射给前端的是打开时的原始路径(前端 pathRef 存的也是它);
+    // target 是 canonicalize 后的(Windows 带 `\\?\` 前缀),直接发出去前端永远对不上
+    let event_path = path.to_string();
     let (tx, rx) = std::sync::mpsc::channel();
     let mut watcher = notify::recommended_watcher(tx).map_err(err)?;
     watcher
@@ -552,15 +600,14 @@ pub fn watch_single_file(app: tauri::AppHandle, path: &str) -> Result<(), String
         loop {
             match rx.recv_timeout(Duration::from_millis(FS_QUIET_MS)) {
                 Ok(Ok(ev)) => {
-                    if ev.paths.iter().any(|p| p == &target) {
+                    if ev.paths.iter().any(|p| event_targets_file(p, &target)) {
                         pending = true;
                     }
                 }
                 Ok(Err(_)) => continue,
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
                     if pending {
-                        let _ = thread_app
-                            .emit("yz-single-file-event", target.to_string_lossy().to_string());
+                        let _ = thread_app.emit("yz-single-file-event", event_path.clone());
                         pending = false;
                     }
                 }
@@ -2604,5 +2651,49 @@ mod tests {
 
         std::fs::remove_dir_all(&root).unwrap();
         std::fs::remove_dir_all(&source).unwrap();
+    }
+
+    /// 单文件外部监听:事件路径与目标路径比较要跨过 canonicalize 前缀/大小写差异,
+    /// 否则外部修改永远不触发重载(Windows 上 `\\?\` 前缀 + 大小写)
+    #[test]
+    fn event_targets_file_matches_canonical_and_plain_paths() {
+        let tag = format!(
+            "yz-single-watch-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_millis()
+        );
+        let dir = std::env::temp_dir().join(&tag);
+        let other = std::env::temp_dir().join(format!("{tag}-other"));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::create_dir_all(&other).unwrap();
+        let target_plain = dir.join("note.md");
+        std::fs::write(&target_plain, "a").unwrap();
+        std::fs::write(dir.join("note.md.tmp"), "tmp").unwrap();
+        std::fs::write(other.join("note.md"), "b").unwrap();
+
+        let target = target_plain.canonicalize().unwrap();
+        // 事件路径来自 notify:普通写法 / canonicalize 写法都应命中
+        assert!(
+            event_targets_file(&target_plain, &target),
+            "普通路径应命中: {target_plain:?} vs {target:?}"
+        );
+        assert!(event_targets_file(&target, &target), "canonical 路径应命中");
+        // 同目录其它文件(含临时文件)不命中
+        assert!(!event_targets_file(&dir.join("note.md.tmp"), &target));
+        assert!(!event_targets_file(&dir.join("other.md"), &target));
+        // 不同目录同名文件不命中
+        assert!(!event_targets_file(&other.join("note.md"), &target));
+        // Windows 文件名大小写不敏感
+        #[cfg(windows)]
+        assert!(
+            event_targets_file(&dir.join("NOTE.MD"), &target),
+            "Windows 大小写差异仍应命中"
+        );
+
+        std::fs::remove_dir_all(&dir).unwrap();
+        std::fs::remove_dir_all(&other).unwrap();
     }
 }

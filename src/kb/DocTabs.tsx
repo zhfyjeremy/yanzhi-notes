@@ -5,6 +5,7 @@ import {
   CircleAlert,
   FilePlus2,
   FileText,
+  House,
   Loader2,
   X,
 } from "lucide-react";
@@ -269,7 +270,7 @@ export function DocTabs({
   };
 
   return (
-    <div className="border-border-subtle bg-workspace/35 flex h-10 shrink-0 items-stretch gap-1 border-b px-2 pt-1.5">
+    <div className="chrome-tabs border-border-subtle bg-workspace/35 flex h-10 shrink-0 items-stretch gap-1 border-b px-2 pt-1.5">
       <div
         ref={stripRef}
         className="flex min-w-0 flex-1 items-stretch gap-1 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
@@ -329,9 +330,9 @@ export function DocTabs({
                   }}
                   title={tab.path}
                   className={cn(
-                    "group/tab relative flex h-8 min-w-[120px] max-w-[220px] shrink-0 cursor-pointer items-center gap-1.5 rounded-t-lg border border-b-0 px-2 text-left text-xs transition-colors outline-none",
+                    "group/tab chrome-tab relative flex h-8 min-w-[120px] max-w-[220px] shrink-0 cursor-pointer items-center gap-1.5 rounded-t-lg border border-b-0 px-2 text-left text-xs transition-colors outline-none",
                     active
-                      ? "border-transparent bg-selection text-foreground shadow-sm after:absolute after:inset-x-3 after:-bottom-[4px] after:h-[2px] after:rounded-full after:bg-primary after:content-['']"
+                      ? "chrome-tab-active border-transparent bg-selection text-foreground after:absolute after:inset-x-3 after:-bottom-[4px] after:h-[2px] after:rounded-full after:bg-primary after:content-['']"
                       : "border-transparent text-muted-foreground hover:bg-hover/65 hover:text-foreground",
                     dragIndex === index && "opacity-55",
                     overIndex === index && dragIndex !== index && "border-primary/40",
@@ -428,10 +429,12 @@ export function DocTabsEmptyState({
   recentDocs,
   onCreateDoc,
   onOpenDoc,
+  onOpenCatalog,
 }: {
   recentDocs: { path: string; name: string; dir: string }[];
   onCreateDoc: () => void;
   onOpenDoc: (rel: string) => void;
+  onOpenCatalog?: () => void;
 }) {
   // 过渡态而非落地页:用户最可能「接着写最近那篇」,最近文档升为主内容,
   // 去掉图标方块 + 居中英雄段的通用空状态壳子,只留「新建文档」一处主色。
@@ -443,10 +446,18 @@ export function DocTabsEmptyState({
         <p className="text-muted-foreground mt-1 text-[13px] leading-5">
           新建一篇,或从最近打开的文档继续。
         </p>
-        <Button size="sm" className="mt-4" onClick={onCreateDoc}>
-          <FilePlus2 className="size-4" />
-          新建文档
-        </Button>
+        <div className="mt-4 flex items-center gap-2">
+          <Button size="sm" onClick={onCreateDoc}>
+            <FilePlus2 className="size-4" />
+            新建文档
+          </Button>
+          {onOpenCatalog && (
+            <Button size="sm" variant="outline" onClick={onOpenCatalog}>
+              <House className="size-4" />
+              进入首页
+            </Button>
+          )}
+        </div>
 
         {recents.length > 0 && (
           <ul

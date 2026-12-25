@@ -156,7 +156,7 @@ export function SidebarResizer({
           "absolute inset-y-0 left-1/2 -translate-x-1/2 rounded-full transition-all duration-150",
           dragging
             ? "bg-primary w-[2px] shadow-[0_0_10px_1px_color-mix(in_oklab,var(--primary)_30%,transparent)]"
-            : "bg-border-subtle w-px group-hover/resizer:bg-primary group-hover/resizer:w-[2px] group-hover/resizer:shadow-[0_0_9px_1px_color-mix(in_oklab,var(--primary)_26%,transparent)]",
+            : "bg-border w-px group-hover/resizer:bg-primary group-hover/resizer:w-[2px] group-hover/resizer:shadow-[0_0_9px_1px_color-mix(in_oklab,var(--primary)_26%,transparent)]",
         ].join(" ")}
       />
     </div>
