@@ -64,8 +64,9 @@ import {
   Wrench,
   type LucideIcon,
 } from "lucide-react";
-import type { ComponentProps } from "react";
+import { createElement, memo, type ComponentProps, type ComponentType } from "react";
 import { cn } from "@/lib/utils";
+import { EMOJI_FONT_STACK } from "@/components/emoji-picker-panel";
 
 /**
  * 内置目录树图标白名单。meta 只保存稳定字符串 ID;
@@ -99,6 +100,10 @@ function colorIcon(Base: LucideIcon, foreground: string): LucideIcon {
       strokeWidth={2.35}
     />
   );
+  // 精灵表靠这三个字段取回基础 <g> 形状与颜色;漏挂会让彩色组提取到空 <g> 而不显示
+  (ColorIcon as TreeIconRuntime).__yanzhiBase = Base;
+  (ColorIcon as TreeIconRuntime).__yanzhiColor = foreground;
+  (ColorIcon as TreeIconRuntime).__yanzhiSolid = false;
   return ColorIcon as LucideIcon;
 }
 
@@ -112,6 +117,9 @@ function solidColorIcon(Base: LucideIcon, foreground: string): LucideIcon {
       strokeWidth={1.5}
     />
   );
+  (SolidColorIcon as TreeIconRuntime).__yanzhiBase = Base;
+  (SolidColorIcon as TreeIconRuntime).__yanzhiColor = foreground;
+  (SolidColorIcon as TreeIconRuntime).__yanzhiSolid = true;
   return SolidColorIcon as LucideIcon;
 }
 
@@ -271,32 +279,59 @@ for (const def of TREE_ICONS) {
 }
 
 /**
- * 图标选择器的轻量缓存:每个基础形状只渲染一次。
- * 弹窗关闭后这个 sprite 可留在 IconPickerDialog 外层复用,但不保留 Dialog overlay/content。
+ * 从 Lucide 组件提取纯 SVG 图形节点(path/rect/circle 的 [tag, attrs] 数据)。
+ * 只读图形数据,不渲染 Lucide 外层 <svg>,保证 sprite 是 <g> 而不是嵌套 <svg>。
  */
-export function TreeIconSprite() {
-  const solidIcons = TREE_ICONS.filter((def) => (def.Icon as TreeIconRuntime).__yanzhiSolid);
+type ShapeChild = { tag: string; attrs: Record<string, unknown> };
+
+function extractLucideShapes(Base: LucideIcon): ShapeChild[] {
+  const renderFn = (Base as unknown as {
+    render?: (props: unknown, ref: unknown) => unknown;
+  }).render;
+  if (typeof renderFn !== "function") return [];
+  try {
+    const el = renderFn({ size: 24 }, null) as {
+      props?: { icon?: { node?: unknown } };
+    };
+    const node = el?.props?.icon?.node;
+    if (!Array.isArray(node)) return [];
+    return node.map((item) => {
+      const [tag, attrs] = item as [string, Record<string, unknown>];
+      return { tag, attrs: attrs ?? {} };
+    });
+  } catch {
+    return [];
+  }
+}
+
+const SHAPE_NODES = new Map<string, ShapeChild[]>(
+  [...SHAPE_BY_BASE].map(([base, shape]) => [shape, extractLucideShapes(base)]),
+);
+
+/**
+ * 图标选择器的图形精灵表:每个基础形状以 <g> 存于 <defs>(不重复放 fill/stroke,
+ * 由引用处 <svg> 的 fill/strokeWidth 继承,因此线条/彩色线/面性共用同一份形状)。
+ * 注意:<use> 必须引用 <g>/<symbol>,不能引用 Lucide 的 <svg>——引用 <svg> 会带
+ * width/height=100% 视口继承,导致每次布局都做 Shadow DOM 视口换算并频繁重建。
+ */
+export const TreeIconSprite = memo(function TreeIconSprite() {
   return (
-    <svg aria-hidden className="pointer-events-none absolute size-0 overflow-hidden">
-      {[...SHAPE_BY_BASE].map(([base, shape]) => {
-        const Base = base;
-        return <Base key={shape} id={"yz-tree-icon-" + shape} />;
-      })}
-      {solidIcons.map((def) => {
-        const runtime = def.Icon as TreeIconRuntime;
-        const Base = runtime.__yanzhiBase ?? runtime;
-        return (
-          <Base
-            key={def.id}
-            id={"yz-tree-icon-" + def.id}
-            fill="currentColor"
-            strokeWidth={1.5}
-          />
-        );
-      })}
+    <svg aria-hidden="true" className="pointer-events-none absolute size-0 overflow-hidden">
+      <defs>
+        {[...SHAPE_BY_BASE].map(([, shape]) => (
+          <g key={shape} id={"yz-tree-icon-" + shape}>
+            {(SHAPE_NODES.get(shape) ?? []).map(({ tag, attrs }, index) =>
+              createElement(tag, {
+                ...attrs,
+                key: (attrs.key as string | undefined) ?? index,
+              }),
+            )}
+          </g>
+        ))}
+      </defs>
     </svg>
   );
-}
+});
 
 export const TREE_ICON_GLYPHS = new Map<string, TreeIconGlyph>(
   TREE_ICONS.map((def): [string, TreeIconGlyph] => {
@@ -305,7 +340,7 @@ export const TREE_ICON_GLYPHS = new Map<string, TreeIconGlyph>(
     return [
       def.id,
       {
-        shape: runtime.__yanzhiSolid ? def.id : (SHAPE_BY_BASE.get(base) ?? def.id),
+        shape: SHAPE_BY_BASE.get(base) ?? def.id,
         colorClass: runtime.__yanzhiColor,
         solid: runtime.__yanzhiSolid,
       },
@@ -315,14 +350,65 @@ export const TREE_ICON_GLYPHS = new Map<string, TreeIconGlyph>(
 
 const ICON_MAP = new Map(TREE_ICONS.map((def): [string, TreeIconDef] => [def.id, def]));
 
-export function isTreeIconId(id: unknown): id is string {
-  return typeof id === "string" && ICON_MAP.has(id);
+/** Emoji 图标在 meta.icon 中的存储格式:"emoji:" + Unicode 字符(如 "emoji:🌐"),与 Lucide 内置 ID 区分 */
+export const EMOJI_ICON_PREFIX = "emoji:";
+
+export function isEmojiIconId(id: unknown): id is string {
+  return (
+    typeof id === "string" &&
+    id.startsWith(EMOJI_ICON_PREFIX) &&
+    id.length > EMOJI_ICON_PREFIX.length
+  );
 }
 
-export function treeIconComponent(id: string | null | undefined): LucideIcon | null {
-  return id ? (ICON_MAP.get(id)?.Icon ?? null) : null;
+export function emojiCharFromIconId(id: string): string {
+  return isEmojiIconId(id) ? id.slice(EMOJI_ICON_PREFIX.length) : "";
+}
+
+export interface TreeIconRenderProps {
+  className?: string;
+  "data-tree-icon"?: string | null;
+  "aria-hidden"?: boolean | "true" | "false";
+}
+
+const EMOJI_ICON_COMPONENT_CACHE = new Map<string, ComponentType<TreeIconRenderProps>>();
+
+function emojiIconComponent(iconId: string): ComponentType<TreeIconRenderProps> {
+  const cached = EMOJI_ICON_COMPONENT_CACHE.get(iconId);
+  if (cached) return cached;
+  const char = emojiCharFromIconId(iconId);
+  const EmojiTreeIcon = ({ className, ...rest }: TreeIconRenderProps) => {
+    // 调用方给的是盒子尺寸 size-X(单位 4px),Emoji 字形字号取盒子的 ~90% 视觉饱满
+    const m = className?.match(/\bsize-(\d+(?:\.\d+)?)\b/);
+    const fontSize = m ? Math.round(parseFloat(m[1]!) * 4 * 0.9) : undefined;
+    return (
+      <span
+        {...rest}
+        className={cn("inline-flex shrink-0 select-none items-center justify-center leading-none", className)}
+        style={{ fontFamily: EMOJI_FONT_STACK, fontSize }}
+      >
+        {char}
+      </span>
+    );
+  };
+  EMOJI_ICON_COMPONENT_CACHE.set(iconId, EmojiTreeIcon);
+  return EmojiTreeIcon;
+}
+
+export function isTreeIconId(id: unknown): id is string {
+  return isEmojiIconId(id) || (typeof id === "string" && ICON_MAP.has(id));
+}
+
+export function treeIconComponent(
+  id: string | null | undefined,
+): ComponentType<TreeIconRenderProps> | null {
+  if (!id) return null;
+  if (isEmojiIconId(id)) return emojiIconComponent(id);
+  return ICON_MAP.get(id)?.Icon ?? null;
 }
 
 export function treeIconLabel(id: string | null | undefined): string {
-  return (id && ICON_MAP.get(id)?.label) || "默认";
+  if (!id) return "默认";
+  if (isEmojiIconId(id)) return emojiCharFromIconId(id);
+  return ICON_MAP.get(id)?.label || "默认";
 }

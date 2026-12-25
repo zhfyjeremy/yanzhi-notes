@@ -53,12 +53,15 @@ export function setTabIndentSize(editor: Editor, size: number): void {
  * 选区内每个文本块的缩进落点:段落整块缩进;代码块按行缩进。
  * 从后往前应用,避免前面的插入把后面的坐标推偏。
  */
-function collectIndentTargets(
-  doc: PmNode,
-  from: number,
-  to: number,
-): { pos: number; parent: PmNode }[] {
-  const targets: { pos: number; parent: PmNode }[] = [];
+interface IndentTarget {
+  pos: number;
+  parent: PmNode;
+  /** 代码块行文本预切好,Shift+Tab 缩进多行时不再逐行重拼整块 textContent(O(N²) → O(N)) */
+  lineText?: string;
+}
+
+function collectIndentTargets(doc: PmNode, from: number, to: number): IndentTarget[] {
+  const targets: IndentTarget[] = [];
   doc.nodesBetween(from, to, (node, pos) => {
     if (!node.isTextblock) return true;
     if (node.type.name === "codeBlock") {
@@ -68,7 +71,9 @@ function collectIndentTargets(
       for (const line of text.split("\n")) {
         const lineFrom = start + offset;
         const lineTo = lineFrom + line.length;
-        if (lineTo >= from && lineFrom <= to) targets.push({ pos: lineFrom, parent: node });
+        if (lineTo >= from && lineFrom <= to) {
+          targets.push({ pos: lineFrom, parent: node, lineText: line });
+        }
         offset += line.length + 1;
       }
       return false;
@@ -131,18 +136,11 @@ function outdentSelection(tr: Transaction, size: number): boolean {
   let changed = false;
   for (let i = targets.length - 1; i >= 0; i--) {
     const target = targets[i]!;
-    const $pos = tr.doc.resolve(target.pos);
-    const block = $pos.parent;
+    const block = target.parent;
     if (block.type.name === "codeBlock") {
-      const rel = target.pos - $pos.start();
-      const text = block.textContent;
-      const lineStart = text.lastIndexOf("\n", rel - 1) + 1;
-      const lineEnd = text.indexOf("\n", rel);
-      const line = text.slice(lineStart, lineEnd < 0 ? text.length : lineEnd);
-      const leading = leadingIndentLen(line, size);
+      const leading = leadingIndentLen(target.lineText ?? "", size);
       if (!leading) continue;
-      const abs = $pos.start() + lineStart;
-      tr.delete(abs, abs + leading);
+      tr.delete(target.pos, target.pos + leading);
       removed += leading;
       changed = true;
       continue;

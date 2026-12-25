@@ -18,6 +18,7 @@ import {
   Minus,
   Palette,
   Redo2,
+  Smile,
   Strikethrough,
   Table,
   TextQuote,
@@ -44,6 +45,7 @@ import { FONT_COLORS } from "../extensions/font-color";
 import { copyPlainText, copyRichText } from "../clipboard";
 import { markdownForRange } from "../copy-markdown";
 import { TableSizePicker } from "../table-size-picker";
+import { EmojiPickerPanel } from "@/components/emoji-picker-panel";
 import { applyLinkAtSelection } from "../apply-link";
 import { cn } from "@/lib/utils";
 
@@ -152,6 +154,7 @@ export function EditorToolbar({
 
   // 表格网格选择弹层;选完行列立即插入并收起
   const [tablePickerOpen, setTablePickerOpen] = useState(false);
+  const [emojiOpen, setEmojiOpen] = useState(false);
 
   const restoreEditorFocus = (e: Event) => {
     e.preventDefault();
@@ -390,6 +393,42 @@ export function EditorToolbar({
               确定
             </Button>
           </div>
+        </PopoverContent>
+      </Popover>
+
+      {/* 表情 Emoji:直接插入 Unicode 文本,不改 Schema 与序列化;打开时快照选区插入后回焦 */}
+      <Popover
+        open={emojiOpen}
+        onOpenChange={(open) => {
+          snapshotMenuSelection(open);
+          setEmojiOpen(open);
+        }}
+      >
+        <Hint label="表情 Emoji">
+          <PopoverTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="插入表情"
+              className="text-muted-foreground hover:text-foreground size-8 rounded-md"
+              onMouseDown={(e) => e.preventDefault()}
+            >
+              <Smile className="size-4" />
+            </Button>
+          </PopoverTrigger>
+        </Hint>
+        <PopoverContent
+          align="start"
+          className="w-[348px] p-2.5"
+          onCloseAutoFocus={restoreEditorFocus}
+        >
+          <EmojiPickerPanel
+            listHeightClassName="h-[280px]"
+            onPick={(item) => {
+              withMenuSelection().insertContent(item.char).run();
+              setEmojiOpen(false);
+            }}
+          />
         </PopoverContent>
       </Popover>
 

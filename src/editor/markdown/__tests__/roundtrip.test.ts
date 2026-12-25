@@ -12,6 +12,7 @@ import attachment from "./fixtures/attachment.md?raw";
 import math from "./fixtures/math.md?raw";
 import mermaid from "./fixtures/mermaid.md?raw";
 import unknownHtml from "./fixtures/unknown-html.md?raw";
+import emoji from "./fixtures/emoji.md?raw";
 import { markdownToDoc } from "../parse";
 import { docToMarkdown } from "../serialize";
 import { getSchema } from "../schema";
@@ -46,6 +47,7 @@ const cases: Record<string, string> = {
   math,
   mermaid,
   unknownHtml,
+  emoji,
 };
 
 describe("markdown 往返(用户感知无损)", () => {

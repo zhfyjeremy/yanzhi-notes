@@ -40,6 +40,8 @@
   --code-border: var(--border);
   --code-fg: hsl(25 15% 13%);
   --selection: color-mix(in oklab, var(--primary) 11%, var(--editor) 89%);
+  /* 正文光标色:主色混 18% 前景色(浅色模式压深、深色模式提亮),抵消 1px 抗锯齿发虚 */
+  --caret: color-mix(in oklab, var(--primary) 82%, var(--foreground) 18%);
   /* 文档正文链接色:比 UI 主色更深一档,长文阅读达到 WCAG AA(4.5:1) */
   --link: hsl(204 89% 36%);
 
@@ -394,7 +396,7 @@ body {
 
 /* 文件名标题:跟随正文字号缩放,明显大于正文 h1(1.9em)但不过度膨胀,长标题配 text-wrap:pretty 防末行孤字 */
 .yz-doc-title {
-  font-size: calc(var(--editor-font-size, 16px) * 2);
+  font-size: calc(var(--editor-font-size, 16px) * 2.15);
   text-wrap: pretty;
 }
 

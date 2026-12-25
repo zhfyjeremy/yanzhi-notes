@@ -2702,13 +2702,14 @@ function App() {
         <button
           type="button"
           aria-label="更改文档图标"
+          data-icon-picker-trigger="true"
           className="hover:text-foreground text-muted-foreground mt-0.5 flex size-10 shrink-0 cursor-pointer items-center justify-center outline-none focus-visible:opacity-80"
-          onClick={() => setTitleIconPickerOpen(true)}
+          onClick={() => setTitleIconPickerOpen((v) => !v)}
         >
           {CurrentDocIcon ? (
-            <CurrentDocIcon className="size-7" data-tree-icon={currentDocIconId} />
+            <CurrentDocIcon className="size-10" data-tree-icon={currentDocIconId} />
           ) : (
-            <FileText className="size-6 text-muted-foreground/70" />
+            <FileText className="size-9 text-muted-foreground/70" />
           )}
         </button>
       </Hint>

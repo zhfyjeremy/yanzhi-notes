@@ -87,6 +87,30 @@ let highlighterPromise: Promise<HighlighterCore> | null = null;
 const langLoadPromises = new Map<string, Promise<void>>();
 const loadedLangs = new Set<string>();
 
+/**
+ * 分词结果缓存:PM 文档不可变且共享结构,未编辑的代码块在新旧 state 中是同一个 Node 引用。
+ * 用它把未改动的代码块挡在 Shiki 分词之外——否则在代码块里按一次 Tab/敲一个字,
+ * 整篇文档所有代码块都会被同步重分词一遍(Shiki TextMate 分词是主要 CPU 热点)。
+ */
+const tokenCache = new WeakMap<
+  PMNode,
+  { lang: string; highlighter: HighlighterCore; lines: TokenLine[] }
+>();
+
+function tokenizeBlockCached(
+  highlighter: HighlighterCore,
+  node: PMNode,
+  lang: string,
+): TokenLine[] | null {
+  const cached = tokenCache.get(node);
+  if (cached && cached.lang === lang && cached.highlighter === highlighter) {
+    return cached.lines;
+  }
+  const lines = tokenize(highlighter, node.textContent, lang);
+  if (lines) tokenCache.set(node, { lang, highlighter, lines });
+  return lines;
+}
+
 function getHighlighter(): Promise<HighlighterCore> | null {
   if (highlighterPromise) return highlighterPromise;
   if (typeof window === "undefined") return null; // headless(测试)不初始化
@@ -302,7 +326,7 @@ function buildDecorations(
     if (node.type.name !== "codeBlock") return;
     const lang = resolveLang(node.attrs.language);
     if (!lang || !loadedLangs.has(lang)) return;
-    const lines = tokenize(highlighter, node.textContent, lang);
+    const lines = tokenizeBlockCached(highlighter, node, lang);
     if (!lines) return;
     const base = pos + 1; // codeBlock 内容起始
     for (const line of lines) {
@@ -325,33 +349,38 @@ export const codeHighlightKey = new PluginKey("yzCodeHighlight");
 interface CodeHighlightState {
   highlighter: HighlighterCore | null;
   decos: DecorationSet;
+  /** 最近一次事务是否动了代码块;供 view.update 决定是否需要查语言分包 */
+  codeTouched: boolean;
 }
 
-/** 变更区间是否与旧文档某个代码块相交。普通段落 Tab/键入应返回 false。 */
-function touchesCodeBlock(doc: PMNode, tr: Transaction): boolean {
+/**
+ * 只检查变更区间附近的代码块(±1 字符余量覆盖纯插入与边界相邻),
+ * 替代原先每次事务 3 次全文 descendants 扫描;普通段落 Tab/键入快速返回 false。
+ */
+function touchesCodeRange(oldDoc: PMNode, newDoc: PMNode, tr: Transaction): boolean {
   let hit = false;
-  doc.descendants((node, pos) => {
-    if (hit) return false;
-    if (node.type.name !== "codeBlock") return true;
-    const from = pos;
-    const to = pos + node.nodeSize;
-    for (const map of tr.mapping.maps) {
-      map.forEach((oldStart, oldEnd) => {
-        if (oldStart < to && oldEnd > from) hit = true;
+  for (const map of tr.mapping.maps) {
+    map.forEach((oldStart, oldEnd, newStart, newEnd) => {
+      if (hit) return;
+      const oldSize = oldDoc.content.size;
+      const newSize = newDoc.content.size;
+      const oldFrom = Math.max(0, Math.min(oldSize, oldStart - 1));
+      const oldTo = Math.max(oldFrom, Math.min(oldSize, oldEnd + 1));
+      const newFrom = Math.max(0, Math.min(newSize, newStart - 1));
+      const newTo = Math.max(newFrom, Math.min(newSize, newEnd + 1));
+      oldDoc.nodesBetween(oldFrom, oldTo, (node) => {
+        if (node.type.name === "codeBlock") hit = true;
+        return !hit;
       });
-      if (hit) break;
-    }
-    return !hit;
-  });
+      // 旧文档没碰到代码块时,再查新文档(覆盖 ``` 输入规则新建代码块)
+      newDoc.nodesBetween(newFrom, newTo, (node) => {
+        if (node.type.name === "codeBlock") hit = true;
+        return !hit;
+      });
+    });
+    if (hit) break;
+  }
   return hit;
-}
-
-function countCodeBlocks(doc: PMNode): number {
-  let n = 0;
-  doc.descendants((node) => {
-    if (node.type.name === "codeBlock") n += 1;
-  });
-  return n;
 }
 
 /** 确保高亮器 + 文档所需语言就绪后打 meta 触发重算;无代码块则完全不初始化。 */
@@ -374,9 +403,10 @@ export function codeHighlightPlugin(): Plugin {
       init: (): CodeHighlightState => ({
         highlighter: null,
         decos: DecorationSet.empty,
+        codeTouched: false,
       }),
       apply(tr, prev, oldState, newState): CodeHighlightState {
-        // 高亮器就绪 / 新语言到位后经 meta 注入,并触发一次全量重算
+        // 高亮器就绪 / 新语言到位后经 meta 注入,并触发一次重算(未改动块走分词缓存)
         const meta = tr.getMeta(codeHighlightKey) as
           | { highlighter?: HighlighterCore }
           | undefined;
@@ -385,21 +415,22 @@ export function codeHighlightPlugin(): Plugin {
           return {
             highlighter,
             decos: buildDecorations(newState.doc, highlighter),
+            codeTouched: true,
           };
         }
         if (!tr.docChanged) return prev;
-        const codeTouched =
-          touchesCodeBlock(oldState.doc, tr) ||
-          countCodeBlocks(oldState.doc) !== countCodeBlocks(newState.doc);
+        const codeTouched = touchesCodeRange(oldState.doc, newState.doc, tr);
         if (!codeTouched) {
           return {
             highlighter,
             decos: prev.decos.map(tr.mapping, newState.doc),
+            codeTouched: false,
           };
         }
         return {
           highlighter,
           decos: buildDecorations(newState.doc, highlighter),
+          codeTouched: true,
         };
       },
     },
@@ -418,11 +449,13 @@ export function codeHighlightPlugin(): Plugin {
       return {
         update(v, prev) {
           if (prev.doc.eq(v.state.doc)) return;
+          const state = codeHighlightKey.getState(v.state);
+          // 普通段落编辑不动代码块,跳过一次全文 collectDocLangs 扫描
+          if (state?.highlighter && !state.codeTouched) return;
           const langs = collectDocLangs(v.state.doc);
           if (!langs.length) return;
           const missing = langs.some((id) => !loadedLangs.has(id));
-          const hasHighlighter = !!codeHighlightKey.getState(v.state)?.highlighter;
-          if (missing || !hasHighlighter) scheduleHighlightSync(v, isAlive);
+          if (missing || !state?.highlighter) scheduleHighlightSync(v, isAlive);
         },
         destroy() {
           alive = false;

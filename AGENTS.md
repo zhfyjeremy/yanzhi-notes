@@ -8,7 +8,24 @@ This file provides guidance to Codex (claude.ai/code) when working with code in 
 
 ## 更新日志维护
 
-`src/changelog.ts` 是应用内更新日志的唯一数据源。**用户可感知的功能、交互优化、Bug 修复和依赖行为变化,必须在同一轮改动里同步写入 changelog**;新条目插到数组最前面的当前开发版下,按 `feature` / `improvement` / `fix` 分类,文案面向用户而非列出实现细节。纯重构、注释、内部测试、CI-only 与文档-only 不写。发布打 tag 前同步三处版本号(`package.json` / `src-tauri/tauri.conf.json` / `src-tauri/Cargo.toml`),把当前开发版整理成带日期的发布条目,并保留或新增下一条当前开发版。
+`src/changelog.ts` 是应用内更新日志的唯一数据源。按 `feature` / `improvement` / `fix` 分类,**只写主要用户可感知的变更,少而精**:
+
+- **写什么**:重要新功能(`feature`,如首页目录、图标与 Emoji 图集这类主打能力)、关键交互/视觉改版、明显的性能提升、重要 Bug 修复。
+- **不写什么 / 合并写**:小样式微调(字号/圆角/间距/光标粗细等)、细碎的交互补丁、同一功能的反复调参与细节打磨——**不要每改一次就刷一条**,同一主题合并成一条概括;纯重构、注释、内部测试、CI-only 与文档-only 不写。
+- **写法**:新条目插到当前开发版 `items` 下,**文案一句话说清用户价值**(不写实现原理、不堆技术括号说明,单条一般不超过 50~70 字);当前开发版优化项保持克制(优先合并,全版条目一般控制在 ~10 条上下)。发布后需精简历史琐碎条目时同样按此原则合并。
+- 发布打 tag 前同步三处版本号(`package.json` / `src-tauri/tauri.conf.json` / `src-tauri/Cargo.toml`),把当前开发版整理成带日期的发布条目,并保留或新增下一条当前开发版。
+
+## 提交与推送代码
+
+用户说「推送代码」「提交并推送」「push 代码」等意图时,视为**已授权直接执行提交并推送,无需反复确认**(若明确有未通过测试或用户交代「先别提交」的半成品,先说明再处理):
+
+1. **提交范围**:暂存项目源码、Rust 与文档改动(用明确路径 `git add src docs src-tauri`);**不要把 `.workbuddy/` 本地助手工作目录**或根目录无关临时文件扫进提交。
+2. **提交信息**:沿用仓库现有的 Conventional Commits 风格(`feat:` / `fix:` / `refactor:` 等);当前未提交的关联改动合并为一个清晰提交(用户要求拆分除外)。不 `--amend` 已推送提交,不 `--no-verify`。
+3. **双远程同分支推送**(先用 `git branch --show-current` 取当前分支,通常是 `master`):
+   - `origin` = **Gitee** (`https://gitee.com/zhfyjeremy/yanzhi-notes.git`):`git push origin <branch>`
+   - `github` = **GitHub** (`https://github.com/zhfyjeremy/yanzhi-notes.git`):**必须绕开环境默认本地代理**(环境变量 `HTTP_PROXY`/`HTTPS_PROXY` 指向 `127.0.0.1:64565` 时,推 GitHub 会报 `CONNECT tunnel failed, response 502`):
+     `env -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy git push github <branch>`
+4. **结果汇报**:明确报告 commit hash 以及两个远程各自推送成功与否。若 Gitee 成功而 GitHub 失败,不回滚已推提交,说明失败原因并给出 GitHub 重推命令。绝不使用 `--force` 强推(除非用户明确要求)。
 
 ## 常用命令
 

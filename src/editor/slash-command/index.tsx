@@ -29,6 +29,7 @@ import {
   Paperclip,
   Radical,
   Sigma,
+  Smile,
   Table,
   Text,
   TextQuote,
@@ -69,6 +70,14 @@ export function setSlashImagePicker(fn: SlashImagePicker | null): void {
 
 type SlashAttachmentPicker = (editor: Editor) => void;
 let attachmentPicker: SlashAttachmentPicker | null = null;
+
+type SlashEmojiPicker = (editor: Editor) => void;
+let emojiPicker: SlashEmojiPicker | null = null;
+
+/** 同上:斜杠「表情 Emoji」打开表情选择浮层(正文插入 Unicode 文本,无需资产落盘) */
+export function setSlashEmojiPicker(fn: SlashEmojiPicker | null): void {
+  emojiPicker = fn;
+}
 
 /** 同上:附件(6.1.5)的文件选择 → assets 落盘 → 插入附件卡 */
 export function setSlashAttachmentPicker(fn: SlashAttachmentPicker | null): void {
@@ -204,6 +213,16 @@ export const COMMANDS: SlashCommandDef[] = [
   callout("info", "信息提示", Info, "xinxi"),
   callout("success", "成功提示", CircleCheck, "chenggong"),
   ...DATE_TIME_COMMANDS,
+  {
+    group: "插入",
+    label: "表情 Emoji",
+    icon: Smile,
+    keywords: ["emoji", "biaoqing", "smile"],
+    action: (editor, range) => {
+      editor.chain().focus().deleteRange(range).run();
+      emojiPicker?.(editor);
+    },
+  },
   callout("warning", "警告提示", TriangleAlert, "jinggao"),
   callout("caution", "注意提示", OctagonAlert, "zhuyi"),
   {
@@ -387,7 +406,8 @@ const SUBMENUS: (Omit<SlashSubmenuDef, "children"> & {
     group: "插入",
     label: "日期和时间",
     icon: Calendar,
-    match: (item) => item.group === "插入",
+    // 只匹配日期时间项(此前用 group === "插入" 会把其它插入类命令误塞进日期子菜单)
+    match: (item) => (DATE_TIME_COMMANDS as readonly SlashCommandDef[]).includes(item),
   },
   {
     id: "callout",

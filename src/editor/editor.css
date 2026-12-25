@@ -101,7 +101,7 @@
   font-size: var(--editor-font-size, 16px);
   line-height: var(--editor-line-height, 1.6);
   color: var(--foreground);
-  caret-color: var(--primary);
+  caret-color: var(--caret, var(--primary));
   letter-spacing: 0.004em;
 }
 
@@ -1206,7 +1206,8 @@
 }
 
 .yz-source-editor .cm-cursor {
-  border-left-color: var(--primary);
+  border-left-width: 2px;
+  border-left-color: var(--caret, var(--primary));
 }
 
 .yz-source-editor .cm-md-h1,

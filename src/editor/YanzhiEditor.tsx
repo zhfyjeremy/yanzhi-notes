@@ -9,6 +9,7 @@ import {
   SlashMenuExtension,
   setSlashAiHandler,
   setSlashAttachmentPicker,
+  setSlashEmojiPicker,
   setSlashImagePicker,
 } from "./slash-command";
 import { setAttachmentOpener } from "./extensions/attachment";
@@ -37,6 +38,13 @@ import { handleWikiLinkPaste } from "./wiki-link-paste";
 import { handleImageURLPaste } from "./image-url-paste";
 import { clearEditorHistory } from "./clear-history";
 import { DocSkeleton } from "../components/doc-skeleton";
+import { EmojiPickerPanel } from "../components/emoji-picker-panel";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "../components/ui/dialog";
 
 const MarkdownSourceEditor = lazy(() => import("./source-mode/MarkdownSourceEditor"));
 type MarkdownSourceOutlineController = import("./source-mode/MarkdownSourceEditor").MarkdownSourceOutlineController;
@@ -824,6 +832,17 @@ export function YanzhiEditor({
     return () => setSlashImagePicker(null);
   }, []);
 
+  // 斜杠菜单「表情 Emoji」:删除 /emoji 后记录插入位置,弹出轻量搜索浮层
+  const [slashEmojiOpen, setSlashEmojiOpen] = useState(false);
+  const slashEmojiRangeRef = useRef<{ from: number; to: number } | null>(null);
+  useEffect(() => {
+    setSlashEmojiPicker((ed) => {
+      slashEmojiRangeRef.current = { from: ed.state.selection.from, to: ed.state.selection.to };
+      setSlashEmojiOpen(true);
+    });
+    return () => setSlashEmojiPicker(null);
+  }, []);
+
   // 斜杠菜单「附件」+ 附件卡点击打开(同上,模块级注入)
   useEffect(() => {
     setSlashAttachmentPicker((ed) => {
@@ -1210,6 +1229,32 @@ export function YanzhiEditor({
         />
       )}
       <DocLoadingVeil active={contentLoading || delayedReadingVeil} />
+      {editor && (
+        <Dialog open={slashEmojiOpen} onOpenChange={setSlashEmojiOpen}>
+          <DialogContent
+            className="w-[368px] max-w-[calc(100vw-2rem)] gap-3 p-4 sm:max-w-[368px]"
+            onCloseAutoFocus={(e) => {
+              e.preventDefault();
+              if (!editor.isDestroyed) editor.commands.focus();
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle className="text-sm">插入表情</DialogTitle>
+            </DialogHeader>
+            <EmojiPickerPanel
+              listHeightClassName="h-[300px]"
+              onPick={(item) => {
+                const range = slashEmojiRangeRef.current;
+                setSlashEmojiOpen(false);
+                if (!editor.isDestroyed) {
+                  if (range) editor.chain().focus().insertContentAt(range, item.char).run();
+                  else editor.chain().focus().insertContent(item.char).run();
+                }
+              }}
+            />
+          </DialogContent>
+        </Dialog>
+      )}
       {/* 统一右键菜单挂到整个正文滚动区(含留白与标题区):留白区右键不再落到系统默认菜单;
           表格菜单在更内层,preventDefault 后这里不重复弹。源码态/无编辑器不接管:
           菜单动作锚在富文档 PM 上,不能打到源码草稿。 */}
