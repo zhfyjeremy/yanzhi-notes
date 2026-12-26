@@ -34,12 +34,17 @@ import {
   renameMetaKeys,
   rewriteTreePaths,
   serializeMeta,
+  setCatalogIntro as metaSetCatalogIntro,
   setCollapsed as metaSetCollapsed,
   setEntryIcon,
   setDocPinned,
   setDocTags,
   setFoldersCollapsed,
+  setTableWidths as metaSetTableWidths,
+  setTableHeights as metaSetTableHeights,
+  setTableVAligns as metaSetTableVAligns,
   sortTree,
+  type CatalogIntro,
   type KbMeta,
   type OrphanMetaEntry,
 } from "./meta";
@@ -132,6 +137,8 @@ export function useKb(settings: AppSettings) {
   const treeRef = useRef<TreeNode[]>([]);
   treeRef.current = tree;
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  /** 知识库首页「从这里开始」卡片自定义内容(meta 持久化;null 用内置文案) */
+  const [catalogIntro, setCatalogIntroState] = useState<CatalogIntro | null>(null);
   /** 图标偏好变更不改变树序,只靠这个 revision 刷新 entryIcons(含标签页图标),避免整树 sort/换引用 */
   const [iconRevision, setIconRevision] = useState(0);
   const searchRef = useRef(new KbSearchIndex());
@@ -903,6 +910,7 @@ export function useKb(settings: AppSettings) {
         // meta 先于树加载:排序/折叠要参与首帧渲染
         metaRef.current = parseMeta(await kbBackend.readMeta(root).catch(() => ""));
         setCollapsed(collapsedFolders(metaRef.current));
+        setCatalogIntroState(metaRef.current.catalogIntro ?? null);
         const nodes = await kbBackend.scanTree(root).catch(() => [] as TreeNode[]);
         const valid = new Set(flattenDocs(nodes).map((doc) => doc.path));
         const sorted = sortTree(nodes, metaRef.current);
@@ -1042,6 +1050,7 @@ export function useKb(settings: AppSettings) {
     rootRef.current = null;
     setTree([]);
     setCurrentPath(null);
+    setCatalogIntroState(null);
     setOrphanMeta([]);
     setTrashCount(0);
   }, [flushSave, resetTabs]);
@@ -1407,6 +1416,63 @@ export function useKb(settings: AppSettings) {
       metaRef.current = setEntryIcon(metaRef.current, rel, isDir, icon);
       persistMeta();
       setIconRevision((n) => n + 1);
+    },
+    [persistMeta],
+  );
+
+  /** 设置知识库首页「从这里开始」自定义内容;null 恢复默认 */
+  const setCatalogIntro = useCallback(
+    (intro: CatalogIntro | null) => {
+      metaRef.current = metaSetCatalogIntro(metaRef.current, intro);
+      setCatalogIntroState(metaRef.current.catalogIntro ?? null);
+      persistMeta();
+    },
+    [persistMeta],
+  );
+
+  /** 读取某文档保存的表格列宽偏好(无记录返回 null) */
+  const getTableWidths = useCallback(
+    (rel: string): Record<string, number[]> | null => metaRef.current.docs[rel]?.tableWidths ?? null,
+    [],
+  );
+
+  /** 保存/清除某张表格的列宽偏好;null 表示恢复自适应列宽 */
+  const setTableWidths = useCallback(
+    (rel: string, key: string, widths: number[] | null) => {
+      metaRef.current = metaSetTableWidths(metaRef.current, rel, key, widths);
+      persistMeta();
+    },
+    [persistMeta],
+  );
+
+  /** 读取某文档保存的表格行高偏好(无记录返回 null) */
+  const getTableHeights = useCallback(
+    (rel: string): Record<string, (number | null)[]> | null =>
+      metaRef.current.docs[rel]?.tableHeights ?? null,
+    [],
+  );
+
+  /** 保存/清除某张表格的行高偏好;null 清除 */
+  const setTableHeights = useCallback(
+    (rel: string, key: string, heights: (number | null)[] | null) => {
+      metaRef.current = metaSetTableHeights(metaRef.current, rel, key, heights);
+      persistMeta();
+    },
+    [persistMeta],
+  );
+
+  /** 读取某文档保存的表格列垂直对齐偏好(无记录返回 null) */
+  const getTableVAligns = useCallback(
+    (rel: string): Record<string, ("middle" | "bottom" | null)[]> | null =>
+      metaRef.current.docs[rel]?.tableVAligns ?? null,
+    [],
+  );
+
+  /** 保存/清除某张表格的列垂直对齐偏好;null 清除 */
+  const setTableVAligns = useCallback(
+    (rel: string, key: string, vAligns: ("middle" | "bottom" | null)[] | null) => {
+      metaRef.current = metaSetTableVAligns(metaRef.current, rel, key, vAligns);
+      persistMeta();
     },
     [persistMeta],
   );
@@ -1827,6 +1893,14 @@ export function useKb(settings: AppSettings) {
     persistSiblingOrder,
     setTreeIcon,
     entryIcons,
+    catalogIntro,
+    setCatalogIntro,
+    getTableWidths,
+    setTableWidths,
+    getTableHeights,
+    setTableHeights,
+    getTableVAligns,
+    setTableVAligns,
     togglePinned,
     setTags,
     setTagsMany,

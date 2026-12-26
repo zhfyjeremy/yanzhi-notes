@@ -18,6 +18,21 @@ export interface DocMeta {
    * pos = PM 文档内位置(内容变了会越界,恢复时按 doc 大小夹紧)。
    */
   cursor?: { pos: number; scrollTop: number };
+  /**
+   * 表格列宽偏好(按表格稳定 key 存,纯视图偏好,不进 md)。
+   * 值为各列相对宽度(px 权重),渲染时归一为百分比;删除即回自适应列宽。
+   */
+  tableWidths?: Record<string, number[]>;
+  /**
+   * 表格行高偏好(按表格稳定 key 存,纯视图偏好,不进 md)。
+   * 值为各行 px 行高数组,null 表示该行按内容自适应。
+   */
+  tableHeights?: Record<string, (number | null)[]>;
+  /**
+   * 表格列垂直对齐偏好(按表格稳定 key 存,纯视图偏好,不进 md)。
+   * 值为各列 "middle" | "bottom",null 表示默认顶部对齐。
+   */
+  tableVAligns?: Record<string, ("middle" | "bottom" | null)[]>;
 }
 export interface FolderMeta {
   sortIndex?: number;
@@ -25,13 +40,32 @@ export interface FolderMeta {
   /** 目录树内置图标 ID(仅 UI 偏好;未知 ID 渲染时回退默认图标) */
   icon?: string;
 }
+/** 知识库首页「从这里开始」卡片自定义内容(缺省用内置文案) */
+export interface CatalogIntro {
+  title: string;
+  body: string;
+}
 export interface KbMeta {
   version: number;
   docs: Record<string, DocMeta>;
   folders: Record<string, FolderMeta>;
+  catalogIntro?: CatalogIntro;
 }
 
 export const EMPTY_META: KbMeta = { version: 1, docs: {}, folders: {} };
+
+const CATALOG_INTRO_TITLE_MAX = 80;
+const CATALOG_INTRO_BODY_MAX = 4000;
+
+function parseCatalogIntro(v: unknown): CatalogIntro | undefined {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
+  const o = v as Record<string, unknown>;
+  if (typeof o.title !== "string" || typeof o.body !== "string") return undefined;
+  const title = o.title.trim().slice(0, CATALOG_INTRO_TITLE_MAX);
+  const body = o.body.trim().slice(0, CATALOG_INTRO_BODY_MAX);
+  if (!title && !body) return undefined;
+  return { title, body };
+}
 
 /** 容错解析:损坏/缺失/字段异型(含数组)回空 meta(不静默丢文档只丢偏好) */
 export function parseMeta(raw: string): KbMeta {
@@ -41,10 +75,12 @@ export function parseMeta(raw: string): KbMeta {
       : {};
   try {
     const m = record(JSON.parse(raw));
+    const catalogIntro = parseCatalogIntro(m.catalogIntro);
     return {
       version: typeof m.version === "number" ? m.version : 1,
       docs: record(m.docs) as KbMeta["docs"],
       folders: record(m.folders) as KbMeta["folders"],
+      ...(catalogIntro ? { catalogIntro } : {}),
     };
   } catch {
     return EMPTY_META;
@@ -81,7 +117,7 @@ export function sortTree(nodes: TreeNode[], meta: KbMeta): TreeNode[] {
 
 /** 一组兄弟的新顺序 → 重写整组 sortIndex(0..n-1,全量覆盖避免稀疏漂移) */
 export function applySiblingOrder(meta: KbMeta, parentRel: string, orderedPaths: string[]): KbMeta {
-  const next: KbMeta = { version: meta.version, docs: { ...meta.docs }, folders: { ...meta.folders } };
+  const next: KbMeta = { ...meta, docs: { ...meta.docs }, folders: { ...meta.folders } };
   const prefix = parentRel ? parentRel + "/" : "";
   orderedPaths.forEach((p, i) => {
     const rel = p.startsWith(prefix) ? p : prefix + p;
@@ -103,7 +139,7 @@ export function nextSortIndex(meta: KbMeta, siblings: TreeNode[]): number {
 
 /** 移动落尾:改写 sortIndex 为目标组最大值 + 1(清掉旧组继承的索引,避免错位) */
 export function moveMetaToTail(meta: KbMeta, newRel: string, destFolderRel: string): KbMeta {
-  const next: KbMeta = { version: meta.version, docs: { ...meta.docs }, folders: { ...meta.folders } };
+  const next: KbMeta = { ...meta, docs: { ...meta.docs }, folders: { ...meta.folders } };
   const pre = destFolderRel ? destFolderRel + "/" : "";
   let max = -1;
   for (const record of [next.docs, next.folders]) {
@@ -120,7 +156,7 @@ export function moveMetaToTail(meta: KbMeta, newRel: string, destFolderRel: stri
 
 /** 重命名迁移 meta key:文档单键;文件夹自身 + 前缀重写 */
 export function renameMetaKeys(meta: KbMeta, oldRel: string, newRel: string, isDir: boolean): KbMeta {
-  const next: KbMeta = { version: meta.version, docs: { ...meta.docs }, folders: { ...meta.folders } };
+  const next: KbMeta = { ...meta, docs: { ...meta.docs }, folders: { ...meta.folders } };
   const remap = <T>(record: Record<string, T>): Record<string, T> => {
     const out: Record<string, T> = {};
     for (const [k, v] of Object.entries(record)) {
@@ -183,7 +219,7 @@ export function rewriteTreePaths(nodes: TreeNode[], oldRel: string, newRel: stri
 
 /** 删除(移入回收站)清 key:文档单键;文件夹前缀清 */
 export function removeMetaKeys(meta: KbMeta, rel: string, isDir: boolean): KbMeta {
-  const next: KbMeta = { version: meta.version, docs: { ...meta.docs }, folders: { ...meta.folders } };
+  const next: KbMeta = { ...meta, docs: { ...meta.docs }, folders: { ...meta.folders } };
   if (isDir) {
     delete next.folders[rel];
     for (const k of Object.keys(next.docs)) if (k === rel || k.startsWith(rel + "/")) delete next.docs[k];
@@ -246,6 +282,116 @@ export function setEntryIcon(
     else delete target[rel];
   }
   return next;
+}
+
+/** 设置/清除某篇文档里某张表格的列宽偏好;null 清除(自适应列宽),不留空键 */
+export function setTableWidths(
+  meta: KbMeta,
+  rel: string,
+  key: string,
+  widths: number[] | null,
+): KbMeta {
+  const currentDoc = meta.docs[rel] ?? {};
+  const current = currentDoc.tableWidths ? { ...currentDoc.tableWidths } : {};
+  if (widths && widths.length > 0 && widths.every((w) => Number.isFinite(w) && w > 0)) {
+    const next = widths.map((w) => Math.round(w));
+    const prev = current[key];
+    if (prev && prev.length === next.length && prev.every((v, i) => v === next[i])) return meta;
+    current[key] = next;
+  } else {
+    if (!current[key]) return meta;
+    delete current[key];
+  }
+  const doc = { ...currentDoc };
+  if (Object.keys(current).length) doc.tableWidths = current;
+  else delete doc.tableWidths;
+  if (!Object.keys(doc).length) {
+    const docs = { ...meta.docs };
+    delete docs[rel];
+    return { ...meta, docs };
+  }
+  return { ...meta, docs: { ...meta.docs, [rel]: doc } };
+}
+
+/** 设置/清除某篇文档里某张表格的行高偏好;null 清除,不留空键 */
+export function setTableHeights(
+  meta: KbMeta,
+  rel: string,
+  key: string,
+  heights: (number | null)[] | null,
+): KbMeta {
+  const currentDoc = meta.docs[rel] ?? {};
+  const current = currentDoc.tableHeights ? { ...currentDoc.tableHeights } : {};
+  const valid =
+    heights &&
+    heights.length > 0 &&
+    heights.some((h) => typeof h === "number" && Number.isFinite(h) && h > 0) &&
+    heights.every((h) => h === null || (typeof h === "number" && Number.isFinite(h) && h > 0));
+  if (heights && valid) {
+    const next = heights.map((h) => (typeof h === "number" ? Math.round(h) : null));
+    const prev = current[key];
+    if (prev && prev.length === next.length && prev.every((v, i) => v === next[i])) return meta;
+    current[key] = next;
+  } else {
+    if (!current[key]) return meta;
+    delete current[key];
+  }
+  const doc = { ...currentDoc };
+  if (Object.keys(current).length) doc.tableHeights = current;
+  else delete doc.tableHeights;
+  if (!Object.keys(doc).length) {
+    const docs = { ...meta.docs };
+    delete docs[rel];
+    return { ...meta, docs };
+  }
+  return { ...meta, docs: { ...meta.docs, [rel]: doc } };
+}
+
+/** 设置/清除某篇文档里某张表格的列垂直对齐偏好;全为 null 或非法值则清除,不留空键 */
+export function setTableVAligns(
+  meta: KbMeta,
+  rel: string,
+  key: string,
+  vAligns: ("middle" | "bottom" | null)[] | null,
+): KbMeta {
+  const currentDoc = meta.docs[rel] ?? {};
+  const current = currentDoc.tableVAligns ? { ...currentDoc.tableVAligns } : {};
+  const valid =
+    vAligns &&
+    vAligns.length > 0 &&
+    vAligns.some((v) => v === "middle" || v === "bottom") &&
+    vAligns.every((v) => v === null || v === "middle" || v === "bottom");
+  if (vAligns && valid) {
+    const prev = current[key];
+    if (prev && prev.length === vAligns.length && prev.every((v, i) => v === vAligns[i])) return meta;
+    current[key] = [...vAligns];
+  } else {
+    if (!current[key]) return meta;
+    delete current[key];
+  }
+  const doc = { ...currentDoc };
+  if (Object.keys(current).length) doc.tableVAligns = current;
+  else delete doc.tableVAligns;
+  if (!Object.keys(doc).length) {
+    const docs = { ...meta.docs };
+    delete docs[rel];
+    return { ...meta, docs };
+  }
+  return { ...meta, docs: { ...meta.docs, [rel]: doc } };
+}
+
+/** 设置知识库首页「从这里开始」自定义内容;null 恢复默认(不留空偏好键) */
+export function setCatalogIntro(meta: KbMeta, intro: CatalogIntro | null): KbMeta {
+  const title = intro?.title.trim().slice(0, CATALOG_INTRO_TITLE_MAX) ?? "";
+  const body = intro?.body.trim().slice(0, CATALOG_INTRO_BODY_MAX) ?? "";
+  if (!title && !body) {
+    if (!meta.catalogIntro) return meta;
+    const next = { ...meta };
+    delete next.catalogIntro;
+    return next;
+  }
+  if (meta.catalogIntro?.title === title && meta.catalogIntro?.body === body) return meta;
+  return { ...meta, catalogIntro: { title, body } };
 }
 
 /** 文档标签整体替换(6.3-2;去重 + 去空白,输入序保持) */
@@ -335,7 +481,7 @@ export function claimMetaKey(
   targetRel: string,
   isDir: boolean,
 ): KbMeta {
-  const next: KbMeta = { version: meta.version, docs: { ...meta.docs }, folders: { ...meta.folders } };
+  const next: KbMeta = { ...meta, docs: { ...meta.docs }, folders: { ...meta.folders } };
   if (isDir) {
     if (next.folders[oldRel]) {
       next.folders[targetRel] = { ...next.folders[targetRel], ...next.folders[oldRel] };
@@ -350,7 +496,7 @@ export function claimMetaKey(
 
 /** 丢弃单条失联 meta */
 export function discardMetaKey(meta: KbMeta, oldRel: string, isDir: boolean): KbMeta {
-  const next: KbMeta = { version: meta.version, docs: { ...meta.docs }, folders: { ...meta.folders } };
+  const next: KbMeta = { ...meta, docs: { ...meta.docs }, folders: { ...meta.folders } };
   if (isDir) delete next.folders[oldRel];
   else delete next.docs[oldRel];
   return next;

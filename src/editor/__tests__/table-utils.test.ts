@@ -13,6 +13,7 @@ import {
   insertTableAxis,
   setColumnAlign,
   setColumnAlignAt,
+  setColumnVAlign,
   tableContextAtPos,
   toStructureAnchor,
 } from "../table-utils";
@@ -110,6 +111,60 @@ describe("getTableContext", () => {
     editor.view.dispatch(editor.state.tr.setSelection(TextSelection.near($pos)));
     expect(getTableContext(editor.state)).toBeNull();
     editor.destroy();
+  });
+
+  it("垂直对齐:默认 top,多列不一致时为 null", () => {
+    const editor = makeEditor(WIDE_TABLE_MD);
+    const cells = cellPositions(editor);
+    focusCell(editor, cells[3]); // 体行第 1 列
+    expect(getTableContext(editor.state)?.vAlign).toBe("top");
+
+    setColumnVAlign(editor, "middle");
+    const ctx = getTableContext(editor.state);
+    expect(ctx?.vAlign).toBe("middle");
+    // 表头与表体都写入,但 md 不承载垂直对齐
+    expect(editor.state.doc.nodeAt(cells[0])?.attrs.vAlign).toBe("middle");
+    expect(editor.state.doc.nodeAt(cells[3])?.attrs.vAlign).toBe("middle");
+    expect(docToMarkdown(editor.state.doc)).not.toContain("vertical-align");
+
+    // 划选两列:仅一列居中,另一列 top → 不一致返回 null
+    selectCellRange(editor, cells[0], cells[1]);
+    expect(getTableContext(editor.state)?.vAlign).toBeNull();
+    setColumnVAlign(editor, "bottom");
+    // 选中的两列全部生效,未选中列不变
+    expect(getTableContext(editor.state)?.vAlign).toBe("bottom");
+    expect(editor.state.doc.nodeAt(cells[0])?.attrs.vAlign).toBe("bottom");
+    expect(editor.state.doc.nodeAt(cells[3])?.attrs.vAlign).toBe("bottom");
+    expect(editor.state.doc.nodeAt(cells[1])?.attrs.vAlign).toBe("bottom");
+    expect(editor.state.doc.nodeAt(cells[4])?.attrs.vAlign).toBe("bottom");
+    expect(editor.state.doc.nodeAt(cells[2])?.attrs.vAlign).toBeNull();
+    expect(editor.state.doc.nodeAt(cells[5])?.attrs.vAlign).toBeNull();
+    editor.destroy();
+  });
+});
+
+describe("设置列对齐后光标位置", () => {
+  it("垂直/水平对齐后光标仍留在原单元格原位置", () => {
+    for (const offset of [2, 3]) {
+      const editor = makeEditor(WIDE_TABLE_MD);
+      const cells = cellPositions(editor);
+      const cellPos = cells[4]; // 表体第 1 行第 2 列 "b"
+      const cursor = cellPos + offset;
+      editor.view.dispatch(
+        editor.state.tr.setSelection(TextSelection.near(editor.state.doc.resolve(cursor))),
+      );
+      const before = editor.state.selection.from;
+
+      setColumnVAlign(editor, "middle");
+      expect(editor.state.selection.from).toBe(before);
+      expect(getTableContext(editor.state)?.colIndex).toBe(1);
+      expect(getTableContext(editor.state)?.vAlign).toBe("middle");
+
+      setColumnAlign(editor, "right");
+      expect(editor.state.selection.from).toBe(before);
+      expect(getTableContext(editor.state)?.colIndex).toBe(1);
+      editor.destroy();
+    }
   });
 });
 

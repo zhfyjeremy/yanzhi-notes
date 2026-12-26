@@ -6,6 +6,8 @@ import type { Mark, Node as PMNode } from "@tiptap/pm/model";
  * 内置允许的规范化(§4.4):
  * - 块之间统一以空行分隔
  * - 行尾空白剔除;连续空行压缩至多一个;文件末尾单一换行
+ * - 中间空段落(用户敲出的空行)以独立 `<p></p>` 保留,解析端还原为空段落;
+ *   文末空段落是编辑器常态(光标停在文末/TrailingNode),不落盘
  *
  * 已知边界(fixtures 锁定,超出的组合 M1 再扩):
  * - ==高亮== 内部不再嵌套强调;<u> 内同
@@ -174,6 +176,11 @@ function imageToMd(node: PMNode): string {
   return `![${alt}](${src})`;
 }
 
+/** 空段落:标准 md 没有空段语法,中间空段用独立 <p></p> 保留(解析端对应还原) */
+function isEmptyParagraph(node: PMNode): boolean {
+  return node.type.name === "paragraph" && node.content.size === 0;
+}
+
 class MarkdownSerializer {
   private lines: string[] = [];
   private currentLine = "";
@@ -223,8 +230,22 @@ class MarkdownSerializer {
   }
 
   renderChildren(node: PMNode, separate: boolean): void {
-    node.forEach((child, _offset, index) => {
+    const children: PMNode[] = [];
+    node.forEach((child) => children.push(child));
+    if (node.type.name === "doc") {
+      // 文末空段落是编辑器常态(光标停在文末/TrailingNode 兜底),不落盘
+      while (children.length && isEmptyParagraph(children[children.length - 1])) {
+        children.pop();
+      }
+    }
+    children.forEach((child, index) => {
       if (index > 0 && separate) this.blankLine();
+      if (isEmptyParagraph(child) && index < children.length - 1) {
+        // 中间空段落:否则连续空行会被规范化压缩掉,重开文档空行消失
+        this.write("<p></p>");
+        this.newline();
+        return;
+      }
       this.render(child);
     });
   }

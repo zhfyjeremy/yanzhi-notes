@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
-import { BookOpen, ChevronDown, FilePlus2, Pin, Search, X } from "lucide-react";
+import { BookOpen, ChevronDown, FilePlus2, Pencil, Pin, Search, X } from "lucide-react";
 import type { TreeNode } from "./types";
+import type { CatalogIntro } from "./meta";
 import { treeIconComponent } from "./tree-icons";
 import { DocGlyph, FolderGlyph } from "./DocTree";
 import { Button } from "@/components/ui/button";
@@ -26,6 +27,10 @@ export interface KbCatalogPageProps {
   docsByTag: (tag: string) => Set<string>;
   onOpenDoc: (rel: string) => void;
   onCreateDoc?: () => void;
+  /** 首页「从这里开始」自定义内容;缺省显示内置文案 */
+  catalogIntro?: CatalogIntro | null;
+  /** 保存自定义内容;传 null 恢复默认。不传则不显示编辑入口 */
+  onSaveCatalogIntro?: (intro: CatalogIntro | null) => void;
 }
 
 const countDocs = (node: TreeNode): number =>
@@ -75,6 +80,129 @@ function formatTime(ms?: number | null): string {
   const pad = (n: number) => String(n).padStart(2, "0");
   const body = `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   return d.getFullYear() === new Date().getFullYear() ? body : `${d.getFullYear()}-${body}`;
+}
+
+const DEFAULT_CATALOG_INTRO: CatalogIntro = {
+  title: "从这里开始",
+  body: "下面是这座知识库的完整目录，按文件夹摊开，点击任意一篇即可打开阅读或编辑。\n\n所有文档都以 Markdown 文件存放在本地磁盘，离线可用；想找特定内容时，用右上角筛选框输入标题或 #标签。",
+};
+
+/** 首页欢迎卡片:展示内置/自定义内容,支持就地编辑与恢复默认 */
+function CatalogIntroCard({
+  intro,
+  onSave,
+}: {
+  intro: CatalogIntro | null;
+  onSave?: (intro: CatalogIntro | null) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draftTitle, setDraftTitle] = useState(DEFAULT_CATALOG_INTRO.title);
+  const [draftBody, setDraftBody] = useState(DEFAULT_CATALOG_INTRO.body);
+  const title = intro?.title || DEFAULT_CATALOG_INTRO.title;
+  const body = intro?.body || DEFAULT_CATALOG_INTRO.body;
+  const paragraphs = body
+    .split(/\n{2,}/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  const startEdit = () => {
+    setDraftTitle(title);
+    setDraftBody(body);
+    setEditing(true);
+  };
+
+  const save = () => {
+    const nextTitle = draftTitle.trim() || DEFAULT_CATALOG_INTRO.title;
+    const nextBody = draftBody.trim() || DEFAULT_CATALOG_INTRO.body;
+    onSave?.(
+      nextTitle === DEFAULT_CATALOG_INTRO.title && nextBody === DEFAULT_CATALOG_INTRO.body
+        ? null
+        : { title: nextTitle, body: nextBody },
+    );
+    setEditing(false);
+  };
+
+  const reset = () => {
+    onSave?.(null);
+    setDraftTitle(DEFAULT_CATALOG_INTRO.title);
+    setDraftBody(DEFAULT_CATALOG_INTRO.body);
+    setEditing(false);
+  };
+
+  return (
+    <section className="border-border-subtle bg-hover/25 mt-6 rounded-xl border px-5 py-4">
+      {editing ? (
+        <div>
+          <div className="flex items-center gap-2">
+            <BookOpen className="text-primary size-4 shrink-0" aria-hidden />
+            <input
+              value={draftTitle}
+              onChange={(e) => setDraftTitle(e.target.value)}
+              aria-label="从这里开始标题"
+              placeholder="标题"
+              maxLength={40}
+              className="border-border-subtle bg-background focus:border-primary/40 h-7 min-w-0 flex-1 rounded-md border px-2 text-[13px] font-semibold outline-none transition-colors"
+            />
+          </div>
+          <textarea
+            value={draftBody}
+            onChange={(e) => setDraftBody(e.target.value)}
+            aria-label="从这里开始正文"
+            rows={4}
+            maxLength={1000}
+            placeholder="正文内容，空行分段"
+            className="border-border-subtle bg-background focus:border-primary/40 placeholder:text-muted-foreground/50 mt-2.5 w-full resize-y rounded-md border px-2.5 py-2 text-[13px] leading-relaxed outline-none transition-colors"
+          />
+          <div className="mt-2.5 flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={reset}
+              className="text-muted-foreground hover:text-foreground mr-auto cursor-pointer text-xs transition-colors"
+            >
+              恢复默认
+            </button>
+            <Button size="xs" variant="ghost" onClick={() => setEditing(false)}>
+              取消
+            </Button>
+            <Button size="xs" onClick={save}>
+              保存
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-foreground flex min-w-0 items-center gap-2 text-[13px] font-semibold">
+              <BookOpen className="text-primary size-4 shrink-0" aria-hidden />
+              <span className="truncate">{title}</span>
+            </h2>
+            {onSave && (
+              <button
+                type="button"
+                onClick={startEdit}
+                aria-label="编辑从这里开始内容"
+                title="编辑内容"
+                className="text-muted-foreground/60 hover:text-foreground hover:bg-hover -mr-1 flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors"
+              >
+                <Pencil className="size-3.5" aria-hidden />
+              </button>
+            )}
+          </div>
+          {paragraphs.map((p, i) => (
+            <p
+              key={i}
+              className={cn(
+                "leading-relaxed whitespace-pre-line",
+                i === 0 ? "text-muted-foreground mt-2 text-[13px]" : "text-muted-foreground/80 mt-1.5 text-xs",
+              )}
+            >
+              {p}
+            </p>
+          ))}
+        </>
+      )}
+    </section>
+  );
 }
 
 /** 目录行的虚线引导线:标题与右侧信息之间的点线,语雀式目录的关键视觉 */
@@ -221,6 +349,8 @@ export function KbCatalogPage({
   docsByTag,
   onOpenDoc,
   onCreateDoc,
+  catalogIntro = null,
+  onSaveCatalogIntro,
 }: KbCatalogPageProps) {
   const [query, setQuery] = useState("");
   const [toggled, setToggled] = useState<Set<string>>(() => new Set());
@@ -329,18 +459,7 @@ export function KbCatalogPage({
 
         {/* 使用说明:讲清这个页面是什么、怎么用,只在未筛选时显示,避免打断搜索结果 */}
         {!q && tree.length > 0 && (
-          <section className="border-border-subtle bg-hover/25 mt-6 rounded-xl border px-5 py-4">
-            <h2 className="text-foreground flex items-center gap-2 text-[13px] font-semibold">
-              <BookOpen className="text-primary size-4 shrink-0" aria-hidden />
-              从这里开始
-            </h2>
-            <p className="text-muted-foreground mt-2 text-[13px] leading-relaxed">
-              下面是这座知识库的完整目录，按文件夹摊开，点击任意一篇即可打开阅读或编辑。
-            </p>
-            <p className="text-muted-foreground/80 mt-1.5 text-xs leading-relaxed">
-              所有文档都以 Markdown 文件存放在本地磁盘，离线可用；想找特定内容时，用右上角筛选框输入标题或 #标签。
-            </p>
-          </section>
+          <CatalogIntroCard intro={catalogIntro} onSave={onSaveCatalogIntro} />
         )}
 
         {tree.length === 0 ? (

@@ -11,6 +11,7 @@ import {
   removeRow,
   selectedRect,
 } from "@tiptap/pm/tables";
+import { setColumnVAlignAt } from "./extensions/table-resize";
 
 /**
  * 表格上下文与列对齐 / 行列结构操作。
@@ -24,6 +25,9 @@ import {
  */
 
 export type ColumnAlign = "left" | "center" | "right" | null;
+
+/** 列垂直对齐(纯视图偏好,不进 md);top 为默认值 */
+export type ColumnVAlign = "top" | "middle" | "bottom";
 
 export interface TableContext {
   table: PMNode;
@@ -44,6 +48,16 @@ export interface TableContext {
    * 多列对齐不一致时为 null,工具条不高亮任一按钮。
    */
   align: ColumnAlign;
+  /**
+   * 选中列的共同垂直对齐(以各列表头为准,无属性按默认 top)。
+   * 多列不一致时为 null。
+   */
+  vAlign: ColumnVAlign | null;
+}
+
+function cellVAlign(cell: PMNode | undefined): ColumnVAlign {
+  const v = cell?.attrs.vAlign;
+  return v === "middle" || v === "bottom" ? v : "top";
 }
 
 /** 打开行列菜单时冻结的结构锚点(不随后续失焦选区漂移) */
@@ -110,6 +124,18 @@ export function getTableContext(state: EditorState): TableContext | null {
     }
   }
 
+  let vAlign: ColumnVAlign | null = null;
+  let vUniform = true;
+  for (let i = 0; i < colIndexes.length; i++) {
+    const headerCell = table.firstChild?.child(colIndexes[i]);
+    const next = cellVAlign(headerCell);
+    if (i === 0) vAlign = next;
+    else if (next !== vAlign) {
+      vUniform = false;
+      break;
+    }
+  }
+
   return {
     table,
     tablePos,
@@ -120,6 +146,7 @@ export function getTableContext(state: EditorState): TableContext | null {
     rows: table.childCount,
     cols,
     align: uniform ? align : null,
+    vAlign: vUniform ? vAlign : null,
   };
 }
 
@@ -194,6 +221,7 @@ export function tableContextAtPos(state: EditorState, pos: number): TableContext
     rows: table.childCount,
     cols,
     align,
+    vAlign: cellVAlign(headerCell),
   };
 }
 
@@ -361,6 +389,13 @@ export function setColumnAlign(editor: Editor, align: ColumnAlign): void {
   const ctx = getTableContext(editor.state);
   if (!ctx) return;
   setColumnAlignAt(editor, ctx.tablePos, ctx.colIndexes, align);
+}
+
+/** 设置选中列的垂直对齐(含表头);单格光标即光标列,多列选区全部生效 */
+export function setColumnVAlign(editor: Editor, vAlign: ColumnVAlign): void {
+  const ctx = getTableContext(editor.state);
+  if (!ctx) return;
+  setColumnVAlignAt(editor, ctx.tablePos, ctx.colIndexes, vAlign);
 }
 
 /** 按表格节点位置删除整表。菜单点击后选区可能已离开单元格 */

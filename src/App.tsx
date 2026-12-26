@@ -2888,6 +2888,12 @@ function App() {
               onPickImage={onPickImage}
               onReplaceImage={onReplaceImage}
               getRestoreCursor={getRestoreCursor}
+              getTableWidths={kb.getTableWidths}
+              onTableWidthsChange={kb.setTableWidths}
+              getTableHeights={kb.getTableHeights}
+              onTableHeightsChange={kb.setTableHeights}
+              getTableVAligns={kb.getTableVAligns}
+              onTableVAlignsChange={kb.setTableVAligns}
               contentPath={kb.currentPath}
               contentEpoch={kb.contentEpoch}
               contentReading={kb.docLoading}
@@ -2938,6 +2944,8 @@ function App() {
               docsByTag={kb.docsByTag}
               onOpenDoc={(rel) => void openDocAfterTitle(rel)}
               onCreateDoc={() => void handleCreateDoc("", "未命名文档")}
+              catalogIntro={kb.catalogIntro}
+              onSaveCatalogIntro={kb.setCatalogIntro}
             />
           )}
         </div>

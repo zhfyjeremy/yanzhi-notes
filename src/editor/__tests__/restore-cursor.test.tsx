@@ -5,7 +5,7 @@ import { createElement } from "react";
 import type { Editor } from "@tiptap/react";
 import { YanzhiEditor } from "../YanzhiEditor";
 
-/** 首次挂载恢复 meta 位置;换文期展示 loading,避免大文档解析时界面像卡死。 */
+/** 首次挂载恢复 meta 位置;换文不显示骨架屏,一帧换入并同步定位。 */
 describe("YanzhiEditor 文档装载", () => {
   const roots: Root[] = [];
   let readyEditor: Editor | null = null;
@@ -49,7 +49,7 @@ describe("YanzhiEditor 文档装载", () => {
     return { container, root };
   }
 
-  it("切换大文档时先显示 loading,解析完成后关闭", async () => {
+  it("切换大文档不再显示骨架屏,一帧换入后就绪", async () => {
     const { container, root } = renderInitial();
     act(() =>
       root.render(
@@ -64,10 +64,10 @@ describe("YanzhiEditor 文档装载", () => {
         }),
       ),
     );
-    expect(container.querySelector('[role="status"][aria-label="正在打开文档"]')).not.toBeNull();
+    expect(container.querySelector('[role="status"][aria-label="正在打开文档"]')).toBeNull();
 
     await act(async () => {
-      for (let i = 0; i < 20; i++) {
+      for (let i = 0; i < 3; i++) {
         await new Promise((resolve) => requestAnimationFrame(resolve));
       }
     });

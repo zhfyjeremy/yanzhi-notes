@@ -109,12 +109,21 @@
   margin-top: var(--editor-paragraph-gap, 0.75em);
 }
 
-/* AI 生成期间保留原选区视觉:焦点交给浮层后原生 selection 会消失 */
-.yz-editor-doc .yz-ai-selection {
+/* AI 生成期间 / 右键菜单打开期间保留原选区视觉:焦点交给浮层后原生 selection 会消失 */
+.yz-editor-doc .yz-ai-selection,
+.yz-editor-doc .yz-menu-selection {
   background-color: var(--selection);
   border-radius: 2px;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
+}
+
+/* 悬停「删除行 / 删除列 / 删除表格」时预览目标:浅红底,覆盖表头渐变与行 hover 底色 */
+.yz-editor-doc th.yz-delete-target,
+.yz-editor-doc td.yz-delete-target,
+.yz-editor-doc tbody tr:hover > td.yz-delete-target,
+.yz-editor-doc tbody tr:hover > th.yz-delete-target {
+  background: var(--delete-preview);
 }
 
 .yz-editor-doc h1,
@@ -771,6 +780,7 @@
   border-spacing: 0;
   table-layout: fixed;
   width: 100%;
+  min-width: 0;
 }
 
 .yz-editor-doc th,
@@ -832,21 +842,68 @@
   z-index: 1;
 }
 
-/* 列宽拖拽(prosemirror-tables columnResizing):手柄仅视觉,命中由插件处理 */
+/* 列宽拖拽(自研插件):手柄仅视觉,命中由插件处理。
+ * bottom:-1px 盖住行间 1px 边框,避免竖线在每行交界被白线截断;
+ * 去掉外圈浅色描边,避免相邻行手柄的阴影在交界叠出白线。 */
 .yz-editor-doc .column-resize-handle {
   position: absolute;
   right: 0;
   top: 0;
-  bottom: 0;
+  bottom: -1px;
   width: 2px;
   z-index: 20;
   border-radius: 2px;
   background-color: var(--primary);
-  box-shadow: 0 0 0 1px color-mix(in oklab, var(--editor) 72%, transparent);
   pointer-events: none;
+}
+.yz-editor-doc tr:last-child .column-resize-handle {
+  bottom: 0;
 }
 .yz-editor-doc.resize-cursor {
   cursor: col-resize;
+}
+/* 列宽手柄悬停/拖拽时放开单元格裁剪,让手柄能盖住行间边框连成整条线 */
+.yz-editor-doc.resize-cursor th,
+.yz-editor-doc.resize-cursor td {
+  overflow: visible;
+}
+.yz-editor-doc.row-resize-cursor {
+  cursor: row-resize;
+}
+
+/* 行高拖拽期间指针压在移动中的行边界上,行 hover 会在相邻行间跳动导致背景闪烁;
+   此时锁定高亮到被拖的行,屏蔽其他行的 hover 背景 */
+.yz-editor-doc.row-resize-dragging tbody tr:hover > td {
+  background: transparent;
+}
+.yz-editor-doc.row-resize-dragging tbody tr.row-resize-active > td {
+  background: color-mix(in oklab, var(--primary) 3.5%, var(--editor));
+}
+
+/* 行高拖拽:激活行用单元格伪元素拼出整行横线,盖住单元格右边/下边框不留缝 */
+.yz-editor-doc tr.row-resize-active > th,
+.yz-editor-doc tr.row-resize-active > td {
+  overflow: visible;
+}
+.yz-editor-doc tr.row-resize-active > th::before,
+.yz-editor-doc tr.row-resize-active > td::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: -1px;
+  bottom: -1px;
+  height: 2px;
+  z-index: 20;
+  border-radius: 2px;
+  background-color: var(--primary);
+  pointer-events: none;
+}
+.yz-editor-doc tr.row-resize-active > :last-child::before {
+  right: 0;
+}
+.yz-editor-doc tr.row-resize-active:last-child > th::before,
+.yz-editor-doc tr.row-resize-active:last-child > td::before {
+  bottom: 0;
 }
 
 /* 图片卡片(ImageCard NodeView):inline 节点,独占段落时视觉卡片化;

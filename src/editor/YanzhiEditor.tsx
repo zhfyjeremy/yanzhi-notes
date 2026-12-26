@@ -27,6 +27,18 @@ import { EditorToolbar } from "./toolbar/EditorToolbar";
 import { FindReplaceBar } from "./toolbar/FindReplaceBar";
 import { ImageToolbar } from "./toolbar/ImageToolbar";
 import { TableToolbar } from "./toolbar/TableToolbar";
+import {
+  TABLE_HEIGHTS_META,
+  TABLE_VALIGNS_META,
+  TABLE_WIDTHS_META,
+  applySavedTableHeights,
+  applySavedTableVAligns,
+  applySavedTableWidths,
+  type StoredVAlign,
+  type TableHeightsChange,
+  type TableVAlignsChange,
+  type TableWidthsChange,
+} from "./extensions/table-resize";
 import { TableContextMenu } from "./toolbar/TableContextMenu";
 import { EditorContextMenu } from "./toolbar/EditorContextMenu";
 import { TableCellCopy } from "./toolbar/TableCellCopy";
@@ -58,7 +70,7 @@ import { setCardAiHandler } from "../ai/card-bridge";
 import { SelectionBubble } from "./toolbar/SelectionBubble";
 import { EDITOR_COLUMN_CLASS } from "./layout";
 import type { AiSession } from "../ai/useAiSession";
-import { TextSelection } from "@tiptap/pm/state";
+import { TextSelection, type Transaction } from "@tiptap/pm/state";
 import "./editor.css";
 
 /**
@@ -67,15 +79,6 @@ import "./editor.css";
  */
 
 const CHANGE_DEBOUNCE_MS = 300;
-/**
- * 只有明显偏大的正文才显示切换 loading。空文档/短文档解析通常在一两帧内完成,
- * 显示 spinner 反而会制造闪烁;正文仍在隐藏状态下完成切换,避免旧文闪现。
- */
-const CONTENT_LOADING_THRESHOLD = 20_000;
-
-function shouldShowContentLoading(markdown: string): boolean {
-  return markdown.trim().length >= CONTENT_LOADING_THRESHOLD;
-}
 
 function isEmptyMarkdown(markdown: string): boolean {
   return markdown.trim().length === 0;
@@ -193,6 +196,26 @@ interface YanzhiEditorProps {
    * 传入即将呈现的文档 path,避免切文档瞬间 currentPath 与正文尚未对齐时读串。
    */
   getRestoreCursor?: (path: string) => { pos: number; scrollTop: number } | null;
+  /** 读取文档保存的表格列宽偏好(meta;null 表示没有) */
+  getTableWidths?: (path: string) => Record<string, number[]> | null;
+  /** 表格列宽变更/清除(拖拽或自适应),由应用层写入 meta */
+  onTableWidthsChange?: (path: string, tableKey: string, widths: number[] | null) => void;
+  /** 读取文档保存的表格行高偏好(meta;null 表示没有) */
+  getTableHeights?: (path: string) => Record<string, (number | null)[]> | null;
+  /** 表格行高变更(拖拽),由应用层写入 meta */
+  onTableHeightsChange?: (
+    path: string,
+    tableKey: string,
+    heights: (number | null)[] | null,
+  ) => void;
+  /** 读取文档保存的表格列垂直对齐偏好(meta;null 表示没有) */
+  getTableVAligns?: (path: string) => Record<string, StoredVAlign[]> | null;
+  /** 表格列垂直对齐变更,由应用层写入 meta */
+  onTableVAlignsChange?: (
+    path: string,
+    tableKey: string,
+    vAligns: StoredVAlign[] | null,
+  ) => void;
   /** 当前 markdown 所属文档路径;切文档/同文档改名都会变化,用于恢复点与就绪回调 */
   contentPath?: string | null;
   /** 正文装载代次:真正读取/呈现另一篇文档时递增;同文档改名保持不变,避免误重载 */
@@ -377,6 +400,12 @@ export function YanzhiEditor({
   onOpenAttachment,
   locateSignal,
   getRestoreCursor,
+  getTableWidths,
+  onTableWidthsChange,
+  getTableHeights,
+  onTableHeightsChange,
+  getTableVAligns,
+  onTableVAlignsChange,
   contentPath = null,
   contentEpoch = 0,
   contentReading = false,
@@ -417,6 +446,18 @@ export function YanzhiEditor({
   replaceImageRef.current = onReplaceImage;
   const restoreCursorRef = useRef(getRestoreCursor);
   restoreCursorRef.current = getRestoreCursor;
+  const getTableWidthsRef = useRef(getTableWidths);
+  getTableWidthsRef.current = getTableWidths;
+  const onTableWidthsChangeRef = useRef(onTableWidthsChange);
+  onTableWidthsChangeRef.current = onTableWidthsChange;
+  const getTableHeightsRef = useRef(getTableHeights);
+  getTableHeightsRef.current = getTableHeights;
+  const onTableHeightsChangeRef = useRef(onTableHeightsChange);
+  onTableHeightsChangeRef.current = onTableHeightsChange;
+  const getTableVAlignsRef = useRef(getTableVAligns);
+  getTableVAlignsRef.current = getTableVAligns;
+  const onTableVAlignsChangeRef = useRef(onTableVAlignsChange);
+  onTableVAlignsChangeRef.current = onTableVAlignsChange;
   const contentPathRef = useRef(contentPath);
   contentPathRef.current = contentPath;
   const onContentReadyRef = useRef(onContentReady);
@@ -550,6 +591,19 @@ export function YanzhiEditor({
     ed.commands.setContent(mdToHtml(md), { emitUpdate: false });
     // 源码态内容来自 CodeMirror history;重进 PM 后旧 PM undo 栈不再有效。
     clearEditorHistory(ed);
+    // 源码里不含列宽;重进富文本后按当前文档的 meta 偏好恢复
+    const savedWidths = contentPathRef.current
+      ? getTableWidthsRef.current?.(contentPathRef.current)
+      : null;
+    if (savedWidths) applySavedTableWidths(ed, savedWidths);
+    const savedHeights = contentPathRef.current
+      ? getTableHeightsRef.current?.(contentPathRef.current)
+      : null;
+    if (savedHeights) applySavedTableHeights(ed, savedHeights);
+    const savedVAligns = contentPathRef.current
+      ? getTableVAlignsRef.current?.(contentPathRef.current)
+      : null;
+    if (savedVAligns) applySavedTableVAligns(ed, savedVAligns);
     const pmPos = mdOffsetToPmPos(ed.state.doc, mdCursor);
     try {
       const tr = ed.state.tr
@@ -608,8 +662,6 @@ export function YanzhiEditor({
 
   const [findBar, setFindBar] = useState(false);
   const [replaceRow, setReplaceRow] = useState(false);
-  /** 换文期短暂 loading:大文档解析和 NodeView 挂载可能明显占用主线程。 */
-  const [contentLoading, setContentLoading] = useState(false);
   /** 外部读盘 loading 延迟防抖(快速读取不闪遮罩) */
   const delayedReadingVeil = useDelayedFlag(contentReading, READ_VEIL_DELAY_MS, READ_VEIL_MIN_MS);
 
@@ -646,7 +698,6 @@ export function YanzhiEditor({
     () => () => {
       window.clearTimeout(sourceTimerRef.current);
       cancelPendingScrollRestore();
-      setContentLoading(false);
     },
     [],
   );
@@ -939,10 +990,7 @@ export function YanzhiEditor({
   const lastLoadedPathRef = useRef<string | null | undefined>(contentPath);
   const lastLoadedEpochRef = useRef(contentEpoch);
   useEffect(() => {
-    if (!editor) {
-      setContentLoading(false);
-      return;
-    }
+    if (!editor) return;
     const prevPath = lastLoadedPathRef.current;
     const prevEpoch = lastLoadedEpochRef.current;
     // 空文档互切时 markdown 字面量相同,用装载代次区分真正换文;
@@ -969,9 +1017,6 @@ export function YanzhiEditor({
     sourceDraftRef.current = markdown;
     setSourceDraft(markdown);
     const surface = contentSurfaceRef.current;
-    // 骨架屏只给「大文档解析」;普通/缓存命中文档不再盖骨架屏,直接单帧换入并同步定位
-    const heavyParse = !inPlaceRefresh && shouldShowContentLoading(markdown);
-    setContentLoading(heavyParse);
     if (surface?.isConnected) {
       surface.style.visibility = "";
       surface.classList.remove("yz-doc-fade", "yz-doc-enter");
@@ -993,7 +1038,6 @@ export function YanzhiEditor({
       if (revealed || seq !== contentLoadSeqRef.current) return;
       revealed = true;
       if (contentSurfaceRef.current) contentSurfaceRef.current.style.visibility = "";
-      setContentLoading(false);
       if (path) onContentReadyRef.current?.(path);
     };
     if (inPlaceRefresh) {
@@ -1004,6 +1048,12 @@ export function YanzhiEditor({
         closeFind(editor);
         editor.commands.setContent(mdToHtml(markdown), { emitUpdate: false });
         clearEditorHistory(editor);
+        const savedWidths = path ? getTableWidthsRef.current?.(path) : null;
+        if (savedWidths) applySavedTableWidths(editor, savedWidths);
+        const savedHeights = path ? getTableHeightsRef.current?.(path) : null;
+        if (savedHeights) applySavedTableHeights(editor, savedHeights);
+        const savedVAligns = path ? getTableVAlignsRef.current?.(path) : null;
+        if (savedVAligns) applySavedTableVAligns(editor, savedVAligns);
         primeFocus();
         revealContent();
       });
@@ -1019,26 +1069,15 @@ export function YanzhiEditor({
       // 单一 PM 实例跨 tab 复用;setContent 不重置 plugin state,必须切断
       // 上一篇文档的 undo 栈,否则新文档 Cmd/Ctrl+Z 会回到其他文件内容。
       clearEditorHistory(editor);
+      // 表格列宽是 meta 偏好,不进 md:换文后按 path 恢复
+      const savedWidths = path ? getTableWidthsRef.current?.(path) : null;
+      if (savedWidths) applySavedTableWidths(editor, savedWidths);
+      const savedHeights = path ? getTableHeightsRef.current?.(path) : null;
+      if (savedHeights) applySavedTableHeights(editor, savedHeights);
+      const savedVAligns = path ? getTableVAlignsRef.current?.(path) : null;
+      if (savedVAligns) applySavedTableVAligns(editor, savedVAligns);
       const scrollEl = scrollElRef.current;
-      if (heavyParse) {
-        // 大文档有骨架屏遮盖:等滚动在遮罩下稳定后再交叉淡出
-        if (restore) {
-          restoreCursor(
-            editor,
-            restore,
-            scrollEl,
-            () => seq === contentLoadSeqRef.current,
-            primeFocus,
-            revealContent,
-          );
-        } else {
-          if (scrollEl) scrollEl.scrollTop = 0;
-          primeFocus();
-          revealContent();
-        }
-        return;
-      }
-      // 缓存/普通文档:一帧内完成换入,选区与滚动同步落到目标位置,无骨架屏立即就绪
+      // 一帧内完成换入,选区与滚动同步落到目标位置,立即就绪
       if (restore) {
         restoreCursor(editor, restore, scrollEl, () => seq === contentLoadSeqRef.current);
       } else if (scrollEl) {
@@ -1048,21 +1087,41 @@ export function YanzhiEditor({
       playSurfaceFade(surface);
       revealContent();
     };
-    if (!heavyParse) {
-      // 普通/缓存文档不等两帧白画 loading,一帧后即换入(脱离 effect 避免 NodeView flushSync 警告)
-      const frame = window.requestAnimationFrame(swapContent);
-      return () => window.cancelAnimationFrame(frame);
-    }
-    // 大文档解析会长时间占用主线程:先给骨架屏两帧绘制机会,再同步解析
-    let secondFrame = 0;
-    const firstFrame = window.requestAnimationFrame(() => {
-      secondFrame = window.requestAnimationFrame(swapContent);
-    });
-    return () => {
-      window.cancelAnimationFrame(firstFrame);
-      window.cancelAnimationFrame(secondFrame);
-    };
+    // 一帧后换入(脱离 effect 避免 NodeView flushSync 警告)
+    const frame = window.requestAnimationFrame(swapContent);
+    return () => window.cancelAnimationFrame(frame);
   }, [editor, markdown, contentPath, contentEpoch]);
+
+  // 表格列宽偏好:拖拽/自适应通过事务 meta 通知,应用层写入 .yanzhi/meta.json
+  useEffect(() => {
+    if (!editor) return;
+    const handler = ({ transaction }: { transaction: Transaction }) => {
+      const path = contentPathRef.current;
+      if (!path) return;
+      const widthsChange = transaction.getMeta(TABLE_WIDTHS_META) as
+        | TableWidthsChange
+        | undefined;
+      if (widthsChange) {
+        onTableWidthsChangeRef.current?.(path, widthsChange.key, widthsChange.widths);
+      }
+      const heightsChange = transaction.getMeta(TABLE_HEIGHTS_META) as
+        | TableHeightsChange
+        | undefined;
+      if (heightsChange) {
+        onTableHeightsChangeRef.current?.(path, heightsChange.key, heightsChange.heights);
+      }
+      const vAlignsChange = transaction.getMeta(TABLE_VALIGNS_META) as
+        | TableVAlignsChange
+        | undefined;
+      if (vAlignsChange) {
+        onTableVAlignsChangeRef.current?.(path, vAlignsChange.key, vAlignsChange.vAligns);
+      }
+    };
+    editor.on("transaction", handler);
+    return () => {
+      editor.off("transaction", handler);
+    };
+  }, [editor]);
 
   // 首篇挂载:useEditor 已带上 content,不会走上面的换文微任务。
   // 但应用重启/欢迎页首次打开同样需要恢复 meta 里的位置;不能只依赖「prop 变化」分支。
@@ -1071,13 +1130,17 @@ export function YanzhiEditor({
     if (!editor || !contentPath || didInitialReadyRef.current) return;
     didInitialReadyRef.current = true;
     const seq = ++contentLoadSeqRef.current;
+    const savedWidths = getTableWidthsRef.current?.(contentPath);
+    if (savedWidths) applySavedTableWidths(editor, savedWidths);
+    const savedHeights = getTableHeightsRef.current?.(contentPath);
+    if (savedHeights) applySavedTableHeights(editor, savedHeights);
+    const savedVAligns = getTableVAlignsRef.current?.(contentPath);
+    if (savedVAligns) applySavedTableVAligns(editor, savedVAligns);
     const rawRestore = restoreCursorRef.current?.(contentPath) ?? null;
     // 首次挂载同样不给空文档制造 loading/滚动等待。
     const restore = isEmptyMarkdown(markdown) ? null : rawRestore;
     const surface = contentSurfaceRef.current;
-    const heavyParse = shouldShowContentLoading(markdown);
-    // 首篇挂载正文已在 useEditor 里渲染好:小文档不藏正文、不亮骨架屏,直接同步定位
-    setContentLoading(heavyParse);
+    // 首篇挂载正文已在 useEditor 里渲染好:不藏正文、不亮骨架屏,直接同步定位
     const primeFocus = () => {
       if (seq !== contentLoadSeqRef.current || editor.isDestroyed) return;
       try {
@@ -1091,34 +1154,16 @@ export function YanzhiEditor({
       if (revealed || seq !== contentLoadSeqRef.current) return;
       revealed = true;
       if (surface?.isConnected) surface.style.visibility = "";
-      setContentLoading(false);
       onContentReadyRef.current?.(contentPath);
     };
     if (restore) {
-      if (heavyParse) {
-        restoreCursor(
-          editor,
-          restore,
-          scrollElRef.current,
-          () => seq === contentLoadSeqRef.current,
-          primeFocus,
-          revealContent,
-        );
-      } else {
-        restoreCursor(
-          editor,
-          restore,
-          scrollElRef.current,
-          () => seq === contentLoadSeqRef.current,
-        );
-        primeFocus();
-        revealContent();
-      }
+      restoreCursor(editor, restore, scrollElRef.current, () => seq === contentLoadSeqRef.current);
+      primeFocus();
     } else {
       if (scrollElRef.current) scrollElRef.current.scrollTop = 0;
       primeFocus();
-      revealContent();
     }
+    revealContent();
   }, [editor, contentPath]);
 
   /** 正文滚动区(标题 + 正文 + 浮层):整个区域接管右键,含左右/上下留白。 */
@@ -1228,7 +1273,7 @@ export function YanzhiEditor({
           onClose={() => setFindBar(false)}
         />
       )}
-      <DocLoadingVeil active={contentLoading || delayedReadingVeil} />
+      <DocLoadingVeil active={delayedReadingVeil} />
       {editor && (
         <Dialog open={slashEmojiOpen} onOpenChange={setSlashEmojiOpen}>
           <DialogContent

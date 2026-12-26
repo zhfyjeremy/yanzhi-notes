@@ -5,10 +5,14 @@ import {
   AlignCenter,
   AlignLeft,
   AlignRight,
+  ArrowDownToLine,
+  ArrowUpToLine,
   ChevronDown,
   Columns3,
   Copy,
+  FoldVertical,
   Rows3,
+  StretchHorizontal,
   Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -17,6 +21,8 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -28,10 +34,13 @@ import {
   setColumnAlign,
   toStructureAnchor,
   type ColumnAlign,
+  type ColumnVAlign,
   type TableStructureAnchor,
   type TableStructureOp,
 } from "../table-utils";
 import { TableCountInsertRow } from "./TableCountInsertRow";
+import { resetTableColumnWidths, setColumnVAlignAt } from "../extensions/table-resize";
+import { setDeleteAxisHighlight } from "../extensions/delete-axis-highlight";
 
 /**
  * 表格编辑工具条(PRD §5.3.9):光标进入表格时浮在表格上方。
@@ -47,6 +56,12 @@ const ALIGN_ITEMS = [
   { key: "right", label: "右对齐", icon: AlignRight },
 ] as const;
 
+const VALIGN_ITEMS = [
+  { key: "top", label: "顶部对齐", icon: ArrowUpToLine },
+  { key: "middle", label: "垂直居中", icon: FoldVertical },
+  { key: "bottom", label: "底部对齐", icon: ArrowDownToLine },
+] as const;
+
 interface TableToolbarProps {
   editor: Editor;
   /** 单元格悬停复制(与设置 tableCellCopy 同源) */
@@ -60,6 +75,8 @@ export function TableToolbar({ editor, cellCopy = false, onToggleCellCopy }: Tab
   const [layoutTick, setLayoutTick] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
   const structureAnchorRef = useRef<TableStructureAnchor | null>(null);
+  /** 打开垂直对齐菜单时冻结选中列,避免菜单抢焦点后选区漂移改错列 */
+  const vAlignAnchorRef = useRef<{ tablePos: number; colIndexes: number[] } | null>(null);
 
   const state = useEditorState({
     editor,
@@ -72,6 +89,7 @@ export function TableToolbar({ editor, cellCopy = false, onToggleCellCopy }: Tab
         cols: ctx?.cols ?? 0,
         colKey: ctx?.colIndexes.join(",") ?? "",
         align: ctx?.align ?? null,
+        vAlign: ctx?.vAlign ?? null,
         anchor: ctx ? toStructureAnchor(ctx) : null,
       };
     },
@@ -134,6 +152,7 @@ export function TableToolbar({ editor, cellCopy = false, onToggleCellCopy }: Tab
   const runStructure = (op: TableStructureOp) => {
     const anchor = resolveAnchor();
     if (!anchor) return;
+    setDeleteAxisHighlight(editor, null);
     applyTableStructure(editor, anchor, op);
     editor.commands.focus();
   };
@@ -151,7 +170,34 @@ export function TableToolbar({ editor, cellCopy = false, onToggleCellCopy }: Tab
   const onStructureMenuOpenChange = (open: boolean) => {
     setMenuOpen(open);
     if (open) snapshotStructureAnchor();
-    else structureAnchorRef.current = null;
+    else {
+      structureAnchorRef.current = null;
+      setDeleteAxisHighlight(editor, null);
+    }
+  };
+
+  /** 悬停「删除表格」时高亮整张表 */
+  const previewDeleteTable = (hover: boolean) => {
+    const tablePos = state.tablePos;
+    setDeleteAxisHighlight(
+      editor,
+      hover && tablePos >= 0 ? { tablePos, axis: "table", index: 0 } : null,
+    );
+  };
+
+  /** 悬停「删除行/删除列」时按打开菜单时冻结的锚点预览目标行/列 */
+  const previewDeleteAxis = (axis: "row" | "column", hover: boolean) => {
+    if (!hover) {
+      setDeleteAxisHighlight(editor, null);
+      return;
+    }
+    const anchor = structureAnchorRef.current;
+    if (!anchor) return;
+    setDeleteAxisHighlight(editor, {
+      tablePos: anchor.tablePos,
+      axis,
+      index: axis === "row" ? anchor.rowIndex : anchor.colIndex,
+    });
   };
 
   return (
@@ -172,6 +218,7 @@ export function TableToolbar({ editor, cellCopy = false, onToggleCellCopy }: Tab
         onPrepare={snapshotStructureAnchor}
         onOpenChange={onStructureMenuOpenChange}
         onDelete={() => runStructure("deleteRow")}
+        onDeleteHover={(hover) => previewDeleteAxis("row", hover)}
         onInsert={(where, count) => runBatch("row", where, count)}
       />
       <AxisMenu
@@ -184,6 +231,7 @@ export function TableToolbar({ editor, cellCopy = false, onToggleCellCopy }: Tab
         onPrepare={snapshotStructureAnchor}
         onOpenChange={onStructureMenuOpenChange}
         onDelete={() => runStructure("deleteColumn")}
+        onDeleteHover={(hover) => previewDeleteAxis("column", hover)}
         onInsert={(where, count) => runBatch("column", where, count)}
       />
 
@@ -199,14 +247,54 @@ export function TableToolbar({ editor, cellCopy = false, onToggleCellCopy }: Tab
               state.align === key && "bg-selection text-foreground hover:text-foreground",
             )}
             onMouseDown={(e) => e.preventDefault()}
-            onClick={() =>
-              setColumnAlign(editor, state.align === key ? null : (key as ColumnAlign))
-            }
+            onClick={() => {
+              setColumnAlign(editor, state.align === key ? null : (key as ColumnAlign));
+              editor.view.focus();
+            }}
           >
             <Icon className="size-3.5" />
           </Button>
         </Hint>
       ))}
+      <VAlignMenu
+        value={state.vAlign}
+        onOpenChange={(open) => {
+          if (open) {
+            const ctx = getTableContext(editor.state);
+            vAlignAnchorRef.current = ctx
+              ? { tablePos: ctx.tablePos, colIndexes: ctx.colIndexes }
+              : null;
+          }
+          onStructureMenuOpenChange(open);
+        }}
+        onSelect={(vAlign) => {
+          const frozen = vAlignAnchorRef.current;
+          const ctx = frozen ? null : getTableContext(editor.state);
+          const target = frozen ?? (ctx ? { tablePos: ctx.tablePos, colIndexes: ctx.colIndexes } : null);
+          if (target) setColumnVAlignAt(editor, target.tablePos, target.colIndexes, vAlign);
+        }}
+        onCloseAutoFocus={(e) => {
+          // 菜单抢走焦点后 PM 失焦期间不同步 DOM 选区;关闭时拦回焦到触发器,下一帧再回焦编辑器
+          e.preventDefault();
+          requestAnimationFrame(() => {
+            if (!editor.isDestroyed) editor.view.focus();
+          });
+        }}
+      />
+
+      <div className="bg-border-subtle mx-1 h-4 w-px shrink-0" />
+      <Hint label="自适应列宽">
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label="自适应列宽"
+          className="text-muted-foreground hover:text-foreground"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => resetTableColumnWidths(editor, state.tablePos)}
+        >
+          <StretchHorizontal className="size-3.5" />
+        </Button>
+      </Hint>
 
       {onToggleCellCopy && (
         <>
@@ -237,12 +325,80 @@ export function TableToolbar({ editor, cellCopy = false, onToggleCellCopy }: Tab
           size="icon-xs"
           className="text-muted-foreground hover:text-foreground"
           onMouseDown={(e) => e.preventDefault()}
-          onClick={() => editor.chain().focus().deleteTable().run()}
+          onMouseEnter={() => previewDeleteTable(true)}
+          onMouseLeave={() => previewDeleteTable(false)}
+          onFocus={() => previewDeleteTable(true)}
+          onBlur={() => previewDeleteTable(false)}
+          onClick={() => {
+            setDeleteAxisHighlight(editor, null);
+            editor.chain().focus().deleteTable().run();
+          }}
         >
           <Trash2 className="size-3.5" />
         </Button>
       </Hint>
     </div>
+  );
+}
+
+function VAlignMenu({
+  value,
+  onSelect,
+  onOpenChange,
+  onCloseAutoFocus,
+}: {
+  value: ColumnVAlign | null;
+  onSelect: (vAlign: ColumnVAlign) => void;
+  onOpenChange: (open: boolean) => void;
+  onCloseAutoFocus?: (event: Event) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const active = value ?? "top";
+  const CurrentIcon =
+    (VALIGN_ITEMS.find((item) => item.key === active) ?? VALIGN_ITEMS[0]).icon;
+
+  return (
+    <DropdownMenu
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        onOpenChange(next);
+      }}
+    >
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-label="垂直对齐"
+          className="text-muted-foreground hover:text-foreground gap-0.5 px-1.5"
+          onMouseDown={(e) => e.preventDefault()}
+        >
+          <CurrentIcon className="size-3.5" />
+          <ChevronDown className="size-3 opacity-60" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="start"
+        className="min-w-40 p-1"
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
+        <DropdownMenuRadioGroup
+          value={value ?? ""}
+          onValueChange={(next) => {
+            onSelect(next as ColumnVAlign);
+            setOpen(false);
+            onOpenChange(false);
+          }}
+        >
+          {VALIGN_ITEMS.map(({ key, label, icon: Icon }) => (
+            <DropdownMenuRadioItem key={key} value={key}>
+              <Icon className="size-3.5 text-muted-foreground" />
+              {label}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -256,6 +412,7 @@ function AxisMenu({
   onPrepare,
   onOpenChange,
   onDelete,
+  onDeleteHover,
   onInsert,
 }: {
   icon: typeof Rows3;
@@ -267,6 +424,7 @@ function AxisMenu({
   onPrepare: () => void;
   onOpenChange: (open: boolean) => void;
   onDelete: () => void;
+  onDeleteHover?: (hover: boolean) => void;
   onInsert: (where: "before" | "after", count: number) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -324,6 +482,14 @@ function AxisMenu({
         <DropdownMenuItem
           disabled={deleteDisabled}
           onMouseDown={(e) => e.preventDefault()}
+          onPointerEnter={() => {
+            if (!deleteDisabled) onDeleteHover?.(true);
+          }}
+          onPointerLeave={() => onDeleteHover?.(false)}
+          onFocus={() => {
+            if (!deleteDisabled) onDeleteHover?.(true);
+          }}
+          onBlur={() => onDeleteHover?.(false)}
           onSelect={(e) => {
             e.preventDefault();
             onDelete();

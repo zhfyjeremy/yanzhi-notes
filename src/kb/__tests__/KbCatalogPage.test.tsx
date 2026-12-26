@@ -160,4 +160,71 @@ describe("知识库首页", () => {
     act(() => create!.click());
     expect(props.onCreateDoc).toHaveBeenCalled();
   });
+
+  it("首页欢迎卡片支持自定义内容与就地编辑", () => {
+    const onSaveCatalogIntro = vi.fn();
+    render({
+      catalogIntro: { title: "欢迎使用", body: "第一段\n\n第二段" },
+      onSaveCatalogIntro,
+    });
+    expect(container.textContent).toContain("欢迎使用");
+    expect(container.textContent).toContain("第一段");
+    expect(container.textContent).toContain("第二段");
+
+    const edit = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="编辑从这里开始内容"]',
+    )!;
+    act(() => edit.click());
+    const titleInput = container.querySelector<HTMLInputElement>(
+      'input[aria-label="从这里开始标题"]',
+    )!;
+    const bodyInput = container.querySelector<HTMLTextAreaElement>(
+      'textarea[aria-label="从这里开始正文"]',
+    )!;
+    expect(titleInput.value).toBe("欢迎使用");
+    expect(bodyInput.value).toBe("第一段\n\n第二段");
+
+    const setValue = (
+      el: HTMLInputElement | HTMLTextAreaElement,
+      value: string,
+    ) => {
+      const proto =
+        el instanceof HTMLTextAreaElement
+          ? window.HTMLTextAreaElement.prototype
+          : window.HTMLInputElement.prototype;
+      const setter = Object.getOwnPropertyDescriptor(proto, "value")!.set!;
+      act(() => {
+        setter.call(el, value);
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    };
+    setValue(titleInput, "自定义标题");
+    setValue(bodyInput, "自定义正文");
+    const save = buttons().find((b) => b.textContent === "保存")!;
+    act(() => save.click());
+    expect(onSaveCatalogIntro).toHaveBeenCalledWith({
+      title: "自定义标题",
+      body: "自定义正文",
+    });
+  });
+
+  it("欢迎卡片编辑时可恢复默认内容", () => {
+    const onSaveCatalogIntro = vi.fn();
+    const props = render({
+      catalogIntro: { title: "欢迎使用", body: "第一段" },
+      onSaveCatalogIntro,
+    });
+    act(() =>
+      container
+        .querySelector<HTMLButtonElement>('button[aria-label="编辑从这里开始内容"]')!
+        .click(),
+    );
+    const reset = buttons().find((b) => b.textContent === "恢复默认")!;
+    act(() => reset.click());
+    expect(onSaveCatalogIntro).toHaveBeenCalledWith(null);
+    expect(container.querySelector('textarea[aria-label="从这里开始正文"]')).toBeNull();
+    // 父层将 catalogIntro 置空后回到内置文案
+    act(() => root.render(<KbCatalogPage {...props} catalogIntro={null} />));
+    expect(container.textContent).toContain("从这里开始");
+  });
 });

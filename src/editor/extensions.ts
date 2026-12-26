@@ -5,8 +5,6 @@ import Italic, { starInputRegex, starPasteRegex } from "@tiptap/extension-italic
 import TaskList from "@tiptap/extension-task-list";
 import TaskItem from "@tiptap/extension-task-item";
 import {
-  Table,
-  TableRow,
   TableHeader,
   TableCell,
 } from "@tiptap/extension-table";
@@ -21,11 +19,15 @@ import { Attachment } from "./extensions/attachment";
 import { MathInline, MathBlock } from "./extensions/math";
 import { FontColor } from "./extensions/font-color";
 import { AiSelectionHighlight } from "./extensions/ai-selection-highlight";
+import { MenuSelectionHighlight } from "./extensions/menu-selection-highlight";
+import { DeleteAxisHighlight } from "./extensions/delete-axis-highlight";
 import { HeadingShortcuts } from "./extensions/heading-shortcuts";
 import { yzAutolinkPlugin, yzPasteLinkPlugin } from "./extensions/autolink";
 import { TableImeCaret } from "./extensions/table-ime-caret";
+import { YzTable, YzTableRow, YzTableView } from "./extensions/table-resize";
 import { EmptyDocPlaceholder } from "./extensions/empty-doc-placeholder";
 import { TextSelection } from "@tiptap/pm/state";
+import type { Node as PMNode } from "@tiptap/pm/model";
 
 /**
  * 斜体只用 *…*(与序列化一致)。默认 _…_ 粘贴/输入规则会把 `_SPECIAL_LABEL`
@@ -59,6 +61,24 @@ const textAlignAttr = {
   },
 };
 
+/**
+ * 单元格垂直对齐(纯视图偏好,不进 md):null = 默认顶部对齐。
+ * 只存 middle/bottom,顶部由 CSS 默认值承担,避免文档里堆无意义 inline style。
+ */
+const vAlignAttr = {
+  vAlign: {
+    default: null as string | null,
+    parseHTML: (element: HTMLElement) => {
+      const v = element.style.verticalAlign;
+      return v === "middle" || v === "bottom" ? v : null;
+    },
+    renderHTML: (attributes: { vAlign?: string | null }) =>
+      attributes.vAlign === "middle" || attributes.vAlign === "bottom"
+        ? { style: `vertical-align: ${attributes.vAlign}` }
+        : {},
+  },
+};
+
 /** 去掉 Tiptap 内置 align 属性,只留 textAlign(见 textAlignAttr 注释) */
 function withoutBuiltinAlign(
   parent: Record<string, unknown> | undefined,
@@ -68,9 +88,55 @@ function withoutBuiltinAlign(
   return rest;
 }
 
+/**
+ * 单元格 NodeView:属性变化时原地同步 DOM,不让 ProseMirror 重建 td/th。
+ * 默认节点描述在 attrs 变化时会销毁重建单元格 DOM,改对齐(尤其是菜单操作时)
+ * 会连带把光标/选区弄丢或落到相邻列;自定义 NodeView 保持单元格 DOM 稳定。
+ */
+function createCellNodeView(tagName: "td" | "th") {
+  return (props: { node: PMNode }) => {
+    const typeName = props.node.type.name;
+    const dom = document.createElement(tagName);
+    const render = (node: PMNode) => {
+      const { colspan, rowspan, textAlign, vAlign } = node.attrs as {
+        colspan?: number;
+        rowspan?: number;
+        textAlign?: string | null;
+        vAlign?: string | null;
+      };
+      if (typeof colspan === "number" && colspan > 1) {
+        dom.setAttribute("colspan", String(colspan));
+      } else {
+        dom.removeAttribute("colspan");
+      }
+      if (typeof rowspan === "number" && rowspan > 1) {
+        dom.setAttribute("rowspan", String(rowspan));
+      } else {
+        dom.removeAttribute("rowspan");
+      }
+      dom.style.textAlign = textAlign ?? "";
+      dom.style.verticalAlign = vAlign === "middle" || vAlign === "bottom" ? vAlign : "";
+    };
+    render(props.node);
+    return {
+      dom,
+      contentDOM: dom,
+      update: (node: PMNode) => {
+        if (node.type.name !== typeName) return false;
+        render(node);
+        return true;
+      },
+      ignoreMutation: (mutation: { type: string }) => mutation.type === "attributes",
+    };
+  };
+}
+
 const TableCellAligned = TableCell.extend({
   addAttributes() {
-    return { ...withoutBuiltinAlign(this.parent?.()), ...textAlignAttr };
+    return { ...withoutBuiltinAlign(this.parent?.()), ...textAlignAttr, ...vAlignAttr };
+  },
+  addNodeView() {
+    return createCellNodeView("td");
   },
 });
 
@@ -150,7 +216,10 @@ const DeleteEmptyMiddleListItem = Extension.create({
 
 const TableHeaderAligned = TableHeader.extend({
   addAttributes() {
-    return { ...withoutBuiltinAlign(this.parent?.()), ...textAlignAttr };
+    return { ...withoutBuiltinAlign(this.parent?.()), ...textAlignAttr, ...vAlignAttr };
+  },
+  addNodeView() {
+    return createCellNodeView("th");
   },
 });
 
@@ -210,18 +279,22 @@ export const baseExtensions = [
   MathBlock,
   Highlight,
   AiSelectionHighlight,
+  MenuSelectionHighlight,
+  DeleteAxisHighlight,
   FontColor,
   TaskList,
   TaskItem.configure({ nested: true }),
   ImageCard.configure({ inline: true }),
-  // 列宽拖拽:colwidth 仅会话内有效,GFM 管道表无列宽语法,保存重开后回均分(与图片 width 同口径)
-  Table.configure({
-    resizable: true,
+  // 列宽/行高拖拽:自研插件 + 百分比列宽,表格恒占满容器,拖窄末列不留白、拖宽不溢出;
+  // 列宽与行高偏好都存 .yanzhi/meta.json,不进 md
+  YzTable.configure({
+    resizable: false,
     handleWidth: 6,
     cellMinWidth: 48,
     lastColumnResizable: true,
+    View: YzTableView,
   }),
-  TableRow,
+  YzTableRow,
   TableHeaderAligned,
   TableCellAligned,
   EmptyDocPlaceholder.configure({ placeholder: "开始写作…" }),

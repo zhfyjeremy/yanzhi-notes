@@ -52,6 +52,7 @@ import type { AiSession } from "@/ai/useAiSession";
 import { isTauriEnv } from "@/kb/backend";
 import { pickSlashImage } from "../slash-command";
 import { TableSizePicker } from "../table-size-picker";
+import { setMenuSelectionHighlight } from "../extensions/menu-selection-highlight";
 
 /**
  * 文档右键菜单(统一入口):
@@ -181,28 +182,44 @@ export function EditorContextMenu({
     mousedownSelRef.current = null;
     const inSelection =
       keep != null && pos != null && pos >= keep.from && pos <= keep.to;
+    const live = sel.from !== sel.to && pos != null && pos >= sel.from && pos <= sel.to;
+    let target: CtxRange;
     if (inSelection && keep) {
       // 右键落在既有选区内 → 保留整段选区(格式类动作作用于整段)
-      setCtxTarget(keep);
-      return;
-    }
-    const live = sel.from !== sel.to && pos != null && pos >= sel.from && pos <= sel.to;
-    if (live) {
-      setCtxTarget({ from: sel.from, to: sel.to });
-      return;
-    }
-    if (pos == null) {
+      target = keep;
+    } else if (live) {
+      target = { from: sel.from, to: sel.to };
+    } else if (pos == null) {
       // 落点在编辑器 DOM 之外的留白区:不动光标、不收起既有选区,
       // 菜单动作按当前光标/选区执行(像 Word 在页边空白右键的效果)
-      setCtxTarget({ from: sel.from, to: sel.to });
-      return;
+      target = { from: sel.from, to: sel.to };
+    } else {
+      try {
+        editor.commands.setTextSelection(pos);
+      } catch {
+        /* 位置解析失败就不动 */
+      }
+      target = { from: pos, to: pos };
     }
-    try {
-      editor.commands.setTextSelection(pos);
-    } catch {
-      /* 位置解析失败就不动 */
+    setCtxTarget(target);
+    // 菜单打开会抢走焦点,原生 ::selection 不绘制;用同色 decoration 保留选中样式
+    setMenuSelectionHighlight(editor, target.from < target.to ? target : null);
+  };
+
+  /** 菜单关闭:清掉补的选区高亮,并把焦点/选区还给编辑器(若动作已打开弹窗则不强抢焦点) */
+  const handleCloseAutoFocus = (event: Event) => {
+    event.preventDefault();
+    setMenuSelectionHighlight(editor, null);
+    if (editor.isDestroyed) return;
+    const active = document.activeElement;
+    if (
+      !active ||
+      active === document.body ||
+      !active.isConnected ||
+      editor.view.dom.contains(active)
+    ) {
+      editor.view.focus();
     }
-    setCtxTarget({ from: pos, to: pos });
   };
 
   const hasSelection = ctxTarget.from !== ctxTarget.to;
@@ -267,7 +284,7 @@ export function EditorContextMenu({
       <ContextMenuTrigger asChild onContextMenu={onContextMenu}>
         {children}
       </ContextMenuTrigger>
-      <ContextMenuContent className="min-w-44">
+      <ContextMenuContent className="min-w-44" onCloseAutoFocus={handleCloseAutoFocus}>
         {/* 剪贴板 */}
         <ContextMenuItem onSelect={copyAsMarkdown}>
           <Code2 />

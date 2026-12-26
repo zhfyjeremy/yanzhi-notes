@@ -430,9 +430,13 @@ function standaloneImageHtml(content: string): string | null {
   return `<img src="${escapeAttr(src)}" alt="${escapeAttr(alt)}">`;
 }
 
+/** 序列化中间空段落写出的独立 <p></p>:还原为空段落节点,不再进 RawHtml */
+const EMPTY_PARAGRAPH_HTML_RE = /^<p\s*><\/p>$/i;
+
 /* 块级未知 HTML → data-raw-html 占位(原文保留,见 extensions/raw-html.ts) */
 md.renderer.rules.html_block = (tokens, idx) => {
   const content = tokens[idx].content;
+  if (EMPTY_PARAGRAPH_HTML_RE.test(content.trim())) return "<p></p>";
   const image = standaloneImageHtml(content);
   if (image != null) return image;
   const encoded = encodeURIComponent(content);

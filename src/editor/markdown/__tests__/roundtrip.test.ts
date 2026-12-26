@@ -13,6 +13,7 @@ import math from "./fixtures/math.md?raw";
 import mermaid from "./fixtures/mermaid.md?raw";
 import unknownHtml from "./fixtures/unknown-html.md?raw";
 import emoji from "./fixtures/emoji.md?raw";
+import emptyParagraph from "./fixtures/empty-paragraph.md?raw";
 import { markdownToDoc } from "../parse";
 import { docToMarkdown } from "../serialize";
 import { getSchema } from "../schema";
@@ -48,6 +49,7 @@ const cases: Record<string, string> = {
   mermaid,
   unknownHtml,
   emoji,
+  emptyParagraph,
 };
 
 describe("markdown 往返(用户感知无损)", () => {
@@ -57,6 +59,28 @@ describe("markdown 往返(用户感知无损)", () => {
       expect(output).toBe(normalize(markdown));
     });
   }
+});
+
+describe("空段落保留(用户敲出的空行)", () => {
+  it("中间空段落保存为 <p></p>,重开后仍是空段落", () => {
+    const doc = markdownToDoc("第一段\n\n<p></p>\n\n第二段\n", schema);
+    expect(doc.childCount).toBe(3);
+    expect(doc.child(1).type.name).toBe("paragraph");
+    expect(doc.child(1).content.size).toBe(0);
+
+    const md = docToMarkdown(doc);
+    expect(md).toBe("第一段\n\n<p></p>\n\n第二段\n");
+
+    const reopened = markdownToDoc(md, schema);
+    expect(reopened.childCount).toBe(3);
+    expect(reopened.child(1).type.name).toBe("paragraph");
+    expect(reopened.child(1).content.size).toBe(0);
+  });
+
+  it("文末空段落是编辑器常态,不写入 md", () => {
+    const doc = markdownToDoc("第一段\n\n<p></p>\n\n<p></p>\n", schema);
+    expect(docToMarkdown(doc)).toBe("第一段\n");
+  });
 });
 
 /** 双重往返:确认输出已进入稳定形态(idempotent) */

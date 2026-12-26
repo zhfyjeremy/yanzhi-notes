@@ -1,7 +1,7 @@
 /**
  * 文档装载骨架:按真实文档结构画出「图标+标题 / 正文段 / 代码卡 / 次段 / 引用块」轮廓,
  * 只走 design tokens(bg-muted / bg-editor / bg-primary 等),配 yz-veil-breathe 错峰慢呼吸。
- * 用于真正慢速读盘与大文档解析,普通/缓存命中的文档切换不使用。
+ * 仅用于真正慢速读盘,文档切换与正文解析不再使用。
  */
 export function DocSkeleton({ className = "" }: { className?: string }) {
   return (

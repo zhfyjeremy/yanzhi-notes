@@ -17,11 +17,15 @@ import {
   renameMetaKeys,
   rewriteTreePaths,
   serializeMeta,
+  setCatalogIntro,
   setCollapsed,
   setDocPinned,
   setDocTags,
   setEntryIcon,
   setFoldersCollapsed,
+  setTableHeights,
+  setTableVAligns,
+  setTableWidths,
   sortTree,
 } from "../meta";
 
@@ -38,9 +42,103 @@ const dir = (path: string, children: TreeNode[]): TreeNode => ({
   children,
 });
 
+describe("表格列宽偏好", () => {
+  it("写入/覆盖/清除列宽,保留其它偏好且不留空键", () => {
+    const base = parseMeta('{"version":1,"docs":{"a.md":{"tags":["x"],"cursor":{"pos":3,"scrollTop":10}}}}');
+    const saved = setTableWidths(base, "a.md", "0:甲 | 乙", [100.4, 200.6]);
+    expect(saved.docs["a.md"].tableWidths).toEqual({ "0:甲 | 乙": [100, 201] });
+    expect(saved.docs["a.md"].tags).toEqual(["x"]);
+    expect(saved.docs["a.md"].cursor).toEqual({ pos: 3, scrollTop: 10 });
+    expect(setTableWidths(saved, "a.md", "0:甲 | 乙", [100, 201])).toBe(saved);
+
+    const cleared = setTableWidths(saved, "a.md", "0:丙 | 丁", null);
+    expect(cleared.docs["a.md"].tableWidths).toEqual({ "0:甲 | 乙": [100, 201] });
+    const allCleared = setTableWidths(cleared, "a.md", "0:甲 | 乙", null);
+    expect(allCleared.docs["a.md"].tableWidths).toBeUndefined();
+    expect(allCleared.docs["a.md"].tags).toEqual(["x"]);
+
+    const onlyWidths = setTableWidths(EMPTY_META, "b.md", "0:甲", [50]);
+    expect(setTableWidths(onlyWidths, "b.md", "0:甲", null)).toEqual(EMPTY_META);
+  });
+
+  it("写入/清除行高偏好,保留列宽与其它偏好", () => {
+    const base = setTableWidths(
+      parseMeta('{"version":1,"docs":{"a.md":{"tags":["x"]}}}'),
+      "a.md",
+      "0:甲 | 乙",
+      [100, 200],
+    );
+    const saved = setTableHeights(base, "a.md", "0:甲 | 乙", [80.4, null]);
+    expect(saved.docs["a.md"].tableHeights).toEqual({ "0:甲 | 乙": [80, null] });
+    expect(saved.docs["a.md"].tableWidths).toEqual({ "0:甲 | 乙": [100, 200] });
+    expect(saved.docs["a.md"].tags).toEqual(["x"]);
+    expect(setTableHeights(saved, "a.md", "0:甲 | 乙", [80, null])).toBe(saved);
+
+    // 全 null / 非法值视为清除,不留空键
+    const cleared = setTableHeights(saved, "a.md", "0:甲 | 乙", [null, null]);
+    expect(cleared.docs["a.md"].tableHeights).toBeUndefined();
+    expect(cleared.docs["a.md"].tableWidths).toEqual({ "0:甲 | 乙": [100, 200] });
+
+    const onlyHeights = setTableHeights(EMPTY_META, "b.md", "0:甲", [null, 60]);
+    expect(setTableHeights(onlyHeights, "b.md", "0:甲", null)).toEqual(EMPTY_META);
+  });
+
+  it("写入/清除列垂直对齐偏好,保留列宽/行高与其它偏好", () => {
+    const base = setTableHeights(
+      setTableWidths(
+        parseMeta('{"version":1,"docs":{"a.md":{"tags":["x"]}}}'),
+        "a.md",
+        "0:甲 | 乙",
+        [100, 200],
+      ),
+      "a.md",
+      "0:甲 | 乙",
+      [80, null],
+    );
+    const saved = setTableVAligns(base, "a.md", "0:甲 | 乙", ["middle", null]);
+    expect(saved.docs["a.md"].tableVAligns).toEqual({ "0:甲 | 乙": ["middle", null] });
+    expect(saved.docs["a.md"].tableWidths).toEqual({ "0:甲 | 乙": [100, 200] });
+    expect(saved.docs["a.md"].tableHeights).toEqual({ "0:甲 | 乙": [80, null] });
+    expect(setTableVAligns(saved, "a.md", "0:甲 | 乙", ["middle", null])).toBe(saved);
+
+    // 全 null / 非法值视为清除,不留空键
+    const cleared = setTableVAligns(saved, "a.md", "0:甲 | 乙", [null, null]);
+    expect(cleared.docs["a.md"].tableVAligns).toBeUndefined();
+    expect(cleared.docs["a.md"].tableWidths).toEqual({ "0:甲 | 乙": [100, 200] });
+    // 非法值同样按清除处理
+    const invalid = setTableVAligns(saved, "a.md", "0:甲 | 乙", ["top" as never, null]);
+    expect(invalid.docs["a.md"].tableVAligns).toBeUndefined();
+    expect(invalid.docs["a.md"].tableWidths).toEqual({ "0:甲 | 乙": [100, 200] });
+
+    const onlyVAligns = setTableVAligns(EMPTY_META, "b.md", "0:甲", [null, "bottom"]);
+    expect(setTableVAligns(onlyVAligns, "b.md", "0:甲", null)).toEqual(EMPTY_META);
+  });
+});
+
 describe("parseMeta 容错", () => {
   it("损坏 JSON → 空 meta", () => {
     expect(parseMeta("{oops")).toEqual(EMPTY_META);
+  });
+  it("首页自定义内容:合法则保留,异型/空内容丢弃,其它操作不丢字段", () => {
+    const meta = parseMeta(
+      '{"version":1,"docs":{},"folders":{},"catalogIntro":{"title":" 欢迎 ","body":" 第一段\\n\\n第二段 "}}',
+    );
+    expect(meta.catalogIntro).toEqual({ title: "欢迎", body: "第一段\n\n第二段" });
+    expect(parseMeta(serializeMeta(meta)).catalogIntro).toEqual(meta.catalogIntro);
+    expect(parseMeta('{"version":1,"catalogIntro":{"title":1,"body":"x"}}').catalogIntro).toBeUndefined();
+    expect(parseMeta('{"version":1,"catalogIntro":{"title":" ","body":""}}').catalogIntro).toBeUndefined();
+
+    const ordered = applySiblingOrder(meta, "", ["a.md"]);
+    expect(ordered.catalogIntro).toEqual(meta.catalogIntro);
+    expect(renameMetaKeys(meta, "a.md", "b.md", false).catalogIntro).toEqual(meta.catalogIntro);
+    expect(removeMetaKeys(meta, "a.md", false).catalogIntro).toEqual(meta.catalogIntro);
+
+    expect(setCatalogIntro(meta, null).catalogIntro).toBeUndefined();
+    expect(setCatalogIntro(EMPTY_META, { title: " ", body: " " })).toEqual(EMPTY_META);
+    expect(setCatalogIntro(EMPTY_META, { title: " 标题 ", body: " 正文 " }).catalogIntro).toEqual({
+      title: "标题",
+      body: "正文",
+    });
   });
   it("缺失字段回默认", () => {
     expect(parseMeta('{"version":2}')).toEqual({ version: 2, docs: {}, folders: {} });
