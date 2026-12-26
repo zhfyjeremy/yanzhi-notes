@@ -516,13 +516,18 @@ body {
 }
 
 /* 左栏与正文之间的边框合并到 resizer 自身(仅平铺模式);
-   右侧面板与正文之间没有 resizer,保留 aside 自身的 1px 左边框作分隔 */
+   右侧面板与正文之间没有 resizer,去掉正文右边框、保留 aside 自身的 1px 左边框,
+   避免两层面板边框叠成 2px 粗线 */
 :root[data-ui-style="flat"] .shell-panel:has(+ [data-resizer="sidebar"]) {
   border-right-width: 0 !important;
 }
 
 :root[data-ui-style="flat"] [data-resizer="sidebar"] + .shell-panel {
   border-left-width: 0 !important;
+}
+
+:root[data-ui-style="flat"] .shell-panel:has(+ aside.shell-panel) {
+  border-right-width: 0 !important;
 }
 
 /* ---- 卡片模式精修:只作用 card,平铺模式完全不受影响 ---- */
@@ -550,7 +555,7 @@ body {
   box-shadow: 0 1px 3px color-mix(in oklab, var(--foreground) 6%, transparent);
 }
 
-/* 工具栏:底部分隔线仍通栏;按钮落在正文同宽的列里,不再贴面板左缘 */
+/* 工具栏:按钮落在正文同宽的列里,不再贴面板左缘;平铺下不画底部分隔线,与正文留白连成一片 */
 .chrome-toolbar-align {
   display: contents;
 }
@@ -558,7 +563,6 @@ body {
 :root[data-ui-style="flat"] .chrome-toolbar-host {
   height: 2.75rem !important;
   padding: 0.25rem 0 !important;
-  border-bottom: 1px solid var(--border);
 }
 
 :root[data-ui-style="flat"] .chrome-toolbar-align {
@@ -594,7 +598,7 @@ body {
 :root[data-ui-style="flat"] .chrome-tab-active,
 :root[data-ui-style="flat"] .chrome-tab-active:hover {
   background-color: var(--editor);
-  color: var(--foreground);
+  color: var(--primary);
   font-weight: 600;
   box-shadow: inset 1px 0 0 var(--border), inset -1px 0 0 var(--border);
 }

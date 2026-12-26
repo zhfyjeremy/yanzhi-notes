@@ -740,13 +740,19 @@
   margin: 2em 0;
 }
 
-/* 表格卡片(GFM 管道表格):全网格细线 + 表头浅底;不做合并单元格.
- * 上边距不再为浮动工具条预留大空白(工具条 absolute 叠在上文上即可)。 */
+/* 表格卡片(GFM 管道表格):外框单线 + 内部轻网格 + 表头浅底;不做合并单元格.
+ * 上边距不再为浮动工具条预留大空白(工具条 absolute 叠在上文上即可)。
+ * 用 separate + 只画右/下内分隔线:避免 collapse 下外框与首行首列边线叠成 2px,
+ * 也让圆角容器干净地裁出表头四角。 */
 .yz-editor-doc .tableWrapper {
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md, 6px);
-  margin-top: 0.75em;
-  margin-bottom: 0.85em;
+  --table-grid-line: color-mix(in oklab, var(--border) 72%, var(--editor));
+  --table-head-line: color-mix(in oklab, var(--foreground) 12%, var(--border));
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 8px);
+  margin-top: 0.85em;
+  margin-bottom: 0.95em;
+  background: var(--editor);
+  box-shadow: 0 1px 2px color-mix(in oklab, var(--foreground) 3%, transparent);
   /* auto:列宽拖拽手柄可露边,超宽时横向滚 */
   overflow-x: auto;
   overflow-y: hidden;
@@ -761,15 +767,18 @@
 
 .yz-editor-doc table {
   border: 0;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   table-layout: fixed;
   width: 100%;
 }
 
 .yz-editor-doc th,
 .yz-editor-doc td {
-  border: 1px solid var(--border-subtle);
-  padding: 0.55em 0.8em;
+  border: 0;
+  border-right: 1px solid var(--table-grid-line);
+  border-bottom: 1px solid var(--table-grid-line);
+  padding: 0.62em 0.85em;
   position: relative;
   vertical-align: top;
   /* 默认左对齐:浏览器 UA 样式给 th 的默认值是居中、td 是左对齐,
@@ -781,9 +790,35 @@
   box-sizing: border-box;
 }
 
+/* 只留内部分隔线:末列不画右边、末行不画底边,外轮廓交给容器 */
+.yz-editor-doc tr > :last-child {
+  border-right: 0;
+}
+
+.yz-editor-doc tr:last-child > th,
+.yz-editor-doc tr:last-child > td {
+  border-bottom: 0;
+}
+
 .yz-editor-doc th {
-  background: color-mix(in oklab, var(--surface-hover) 42%, var(--editor) 58%);
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--primary) 3%, var(--editor)),
+    color-mix(in oklab, var(--muted) 90%, var(--primary) 10%)
+  );
+  border-bottom-color: var(--table-head-line);
+  color: color-mix(in oklab, var(--foreground) 92%, var(--muted-foreground));
   font-weight: 600;
+  font-size: 0.94em;
+  line-height: 1.55;
+  letter-spacing: 0.008em;
+}
+
+/* 行悬停:只在支持 hover 的设备上给正文行一层极淡主色,便于横向读长行 */
+@media (hover: hover) {
+  .yz-editor-doc tbody tr:hover > td {
+    background: color-mix(in oklab, var(--primary) 3.5%, var(--editor));
+  }
 }
 
 /* 拖选/命令作用到的单元格高亮(prosemirror-tables 加的 selectedCell 类) */
@@ -791,7 +826,8 @@
   content: "";
   position: absolute;
   inset: 0;
-  background: color-mix(in oklab, var(--primary) 12%, transparent);
+  background: color-mix(in oklab, var(--primary) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--primary) 36%, transparent);
   pointer-events: none;
   z-index: 1;
 }
@@ -799,12 +835,14 @@
 /* 列宽拖拽(prosemirror-tables columnResizing):手柄仅视觉,命中由插件处理 */
 .yz-editor-doc .column-resize-handle {
   position: absolute;
-  right: -2px;
+  right: 0;
   top: 0;
   bottom: 0;
-  width: 4px;
+  width: 2px;
   z-index: 20;
-  background-color: color-mix(in oklab, var(--primary) 55%, transparent);
+  border-radius: 2px;
+  background-color: var(--primary);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--editor) 72%, transparent);
   pointer-events: none;
 }
 .yz-editor-doc.resize-cursor {
@@ -985,11 +1023,16 @@
 .yz-flat-cards .yz-editor-doc .yz-code-card,
 .yz-flat-cards .yz-editor-doc .yz-code-editor,
 .yz-flat-cards .yz-editor-doc pre,
+.yz-flat-cards .yz-editor-doc .tableWrapper,
 .yz-flat-cards .yz-editor-doc table,
 .yz-flat-cards .yz-editor-doc th,
 .yz-flat-cards .yz-editor-doc td,
 .yz-flat-cards .yz-editor-doc .yz-img-card img {
   border-color: transparent;
+}
+
+.yz-flat-cards .yz-editor-doc .tableWrapper {
+  box-shadow: none;
 }
 
 .yz-editor-doc ul[data-type="taskList"] {

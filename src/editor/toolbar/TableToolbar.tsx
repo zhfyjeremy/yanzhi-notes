@@ -157,7 +157,7 @@ export function TableToolbar({ editor, cellCopy = false, onToggleCellCopy }: Tab
   return (
     <div
       ref={ref}
-      className="chrome-float bg-popover border-border-subtle absolute z-20 flex items-center gap-0.5 rounded-lg border p-0.5 shadow-lg"
+      className="chrome-float bg-background/95 border-border-subtle absolute z-20 flex items-center gap-0.5 rounded-lg border p-0.5 shadow-md backdrop-blur"
       style={{ top: pos.top, left: pos.left, height: TOOLBAR_HEIGHT }}
     >
       <span className="text-muted-foreground px-1.5 text-[10px] font-semibold tracking-wide">表格</span>
@@ -196,7 +196,7 @@ export function TableToolbar({ editor, cellCopy = false, onToggleCellCopy }: Tab
             size="icon-xs"
             className={cn(
               "text-muted-foreground hover:text-foreground",
-              state.align === key && "bg-selection text-foreground ring-primary/20 hover:text-foreground ring-1",
+              state.align === key && "bg-selection text-foreground hover:text-foreground",
             )}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() =>
@@ -218,7 +218,7 @@ export function TableToolbar({ editor, cellCopy = false, onToggleCellCopy }: Tab
               aria-pressed={cellCopy}
               className={cn(
                 "text-muted-foreground hover:text-foreground",
-                cellCopy && "bg-selection text-foreground ring-primary/20 hover:text-foreground ring-1",
+                cellCopy && "bg-selection text-foreground hover:text-foreground",
               )}
               onMouseDown={(e) => e.preventDefault()}
               onClick={onToggleCellCopy}

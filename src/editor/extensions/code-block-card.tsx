@@ -353,6 +353,15 @@ function MermaidDiagram({ code }: { code: string }) {
   );
 }
 
+/** 统计行数(等价 text.split("\n").length,但不为长代码块分配整块行数组) */
+function countLines(text: string): number {
+  let count = 1;
+  for (let i = 0; i < text.length; i++) {
+    if (text.charCodeAt(i) === 10) count += 1;
+  }
+  return count;
+}
+
 function CodeBlockCardView({
   node,
   updateAttributes,
@@ -365,8 +374,13 @@ function CodeBlockCardView({
   // mermaid 视图态是会话级 UI 属性,不进 md/attrs(同图片 width/align 决策)
   const [mmdView, setMmdView] = useState<"preview" | "source">("preview");
   const [copied, setCopied] = useState(false);
-  // 行号 = 内容渲染行数(white-space: pre 下尾换行也占一行),回车即时跟随
-  const lineCount = node.textContent.split("\n").length;
+  // 行号 = 内容渲染行数(white-space: pre 下尾换行也占一行),回车即时跟随。
+  // 行数不变时复用同一组行号元素,避免每次代码块编辑都重建 N 个 <div>。
+  const lineCount = countLines(node.textContent);
+  const lineNumbers = useMemo(
+    () => Array.from({ length: lineCount }, (_, i) => <div key={i}>{i + 1}</div>),
+    [lineCount],
+  );
 
   const copyCode = async () => {
     const text = node.textContent;
@@ -385,7 +399,8 @@ function CodeBlockCardView({
     window.setTimeout(() => setCopied(false), 1500);
   };
 
-  const code = node.textContent;
+  // 只有 Mermaid 预览需要全文文本;普通代码块不必在每次 NodeView 重渲染时读整块 textContent
+  const code = isMermaid ? node.textContent : "";
   const hasDiagram = code.trim().length > 0;
   const aiOn = cardAiAvailable();
 
@@ -507,9 +522,7 @@ function CodeBlockCardView({
               contentEditable={false}
               className="yz-code-gutter shrink-0 select-none"
             >
-              {Array.from({ length: lineCount }, (_, i) => (
-                <div key={i}>{i + 1}</div>
-              ))}
+              {lineNumbers}
             </div>
             {/* NodeViewContent 只支持 div;等宽/换行由 .yz-code-content 样式负责 */}
             <NodeViewContent className="yz-code-content" />

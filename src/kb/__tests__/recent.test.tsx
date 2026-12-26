@@ -107,6 +107,89 @@ describe("最近打开记录移除", () => {
     expect(openedFiles).toEqual([]);
   });
 
+  it("打开最近文件提示不存在时提供删除记录按钮，点击后移除并清掉错误", async () => {
+    const removedFiles: string[] = [];
+    const container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+    await act(async () => {
+      root!.render(
+        createElement(WelcomePage, {
+          recent: [],
+          recentFiles: ["/tmp/missing.md"],
+          bootError: null,
+          onPickCreate: () => Promise.resolve(null),
+          onForceCreate: () => Promise.resolve(null),
+          onPickOpen: () => Promise.resolve(null),
+          onOpenRecent: () => Promise.resolve(null),
+          onRemoveRecent: () => Promise.resolve(null),
+          onPickSingleFile: () => Promise.resolve(null),
+          onOpenRecentFile: () =>
+            Promise.resolve("无法打开「missing.md」:文件不存在或已被移动"),
+          onRemoveRecentFile: (path: string) => {
+            removedFiles.push(path);
+            return Promise.resolve(null);
+          },
+        }),
+      );
+      await Promise.resolve();
+    });
+
+    const openBtn = container.querySelector<HTMLButtonElement>("button[title='/tmp/missing.md']");
+    expect(openBtn).toBeTruthy();
+    await act(async () => {
+      openBtn!.click();
+      await Promise.resolve();
+    });
+    expect(container.textContent).toContain("文件不存在或已被移动");
+
+    const deleteBtn = [...container.querySelectorAll<HTMLButtonElement>("button")].find(
+      (btn) => btn.textContent === "删除记录",
+    );
+    expect(deleteBtn).toBeTruthy();
+    await act(async () => {
+      deleteBtn!.click();
+      await Promise.resolve();
+    });
+
+    expect(removedFiles).toEqual(["/tmp/missing.md"]);
+    expect(container.textContent).not.toContain("文件不存在或已被移动");
+    expect(
+      [...container.querySelectorAll<HTMLButtonElement>("button")].some(
+        (btn) => btn.textContent === "删除记录",
+      ),
+    ).toBe(false);
+  });
+
+  it("最近打开超过 5 条时全部展示，且滚动容器可独立滚动", async () => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+    const recentFiles = Array.from({ length: 8 }, (_, i) => `/tmp/note-${i + 1}.md`);
+    await act(async () => {
+      root!.render(
+        createElement(WelcomePage, {
+          recent: ["/tmp/kb-a", "/tmp/kb-b", "/tmp/kb-c", "/tmp/kb-d", "/tmp/kb-e", "/tmp/kb-f"],
+          recentFiles,
+          bootError: null,
+          onPickCreate: () => Promise.resolve(null),
+          onForceCreate: () => Promise.resolve(null),
+          onPickOpen: () => Promise.resolve(null),
+          onOpenRecent: () => Promise.resolve(null),
+          onRemoveRecent: () => Promise.resolve(null),
+          onPickSingleFile: () => Promise.resolve(null),
+        }),
+      );
+      await Promise.resolve();
+    });
+
+    const scroll = container.querySelector<HTMLElement>("[data-recent-scroll]");
+    expect(scroll).toBeTruthy();
+    expect(scroll!.className).toContain("overflow-y-auto");
+    expect(container.querySelectorAll("button[title^='/tmp/note-']")).toHaveLength(8);
+    expect(container.querySelectorAll("button[title^='/tmp/kb-']")).toHaveLength(6);
+  });
+
   it("Windows 盘符父路径不显示多余的前导斜杠", async () => {
     const container = document.createElement("div");
     document.body.append(container);

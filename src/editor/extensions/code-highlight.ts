@@ -349,38 +349,55 @@ export const codeHighlightKey = new PluginKey("yzCodeHighlight");
 interface CodeHighlightState {
   highlighter: HighlighterCore | null;
   decos: DecorationSet;
-  /** 最近一次事务是否动了代码块;供 view.update 决定是否需要查语言分包 */
+  /** 最近一次事务是否动了代码块;供 view.update 决定是否需要异步重分词 */
   codeTouched: boolean;
+  /** 变更涉及的代码块里出现了尚未加载的语言分包 */
+  needsLangLoad: boolean;
+}
+
+interface TouchedCodeInfo {
+  touched: boolean;
+  needsLangLoad: boolean;
 }
 
 /**
  * 只检查变更区间附近的代码块(±1 字符余量覆盖纯插入与边界相邻),
- * 替代原先每次事务 3 次全文 descendants 扫描;普通段落 Tab/键入快速返回 false。
+ * 替代原先每次事务 3 次全文 descendants 扫描;普通段落 Tab/键入快速返回。
+ * 同时顺带检查新文档里被改动的代码块语言是否已加载(语言切换/新建代码块)。
  */
-function touchesCodeRange(oldDoc: PMNode, newDoc: PMNode, tr: Transaction): boolean {
-  let hit = false;
+function inspectTouchedCode(oldDoc: PMNode, newDoc: PMNode, tr: Transaction): TouchedCodeInfo {
+  let touched = false;
+  let needsLangLoad = false;
+  const oldSize = oldDoc.content.size;
+  const newSize = newDoc.content.size;
+
   for (const map of tr.mapping.maps) {
     map.forEach((oldStart, oldEnd, newStart, newEnd) => {
-      if (hit) return;
-      const oldSize = oldDoc.content.size;
-      const newSize = newDoc.content.size;
       const oldFrom = Math.max(0, Math.min(oldSize, oldStart - 1));
       const oldTo = Math.max(oldFrom, Math.min(oldSize, oldEnd + 1));
       const newFrom = Math.max(0, Math.min(newSize, newStart - 1));
       const newTo = Math.max(newFrom, Math.min(newSize, newEnd + 1));
+
       oldDoc.nodesBetween(oldFrom, oldTo, (node) => {
-        if (node.type.name === "codeBlock") hit = true;
-        return !hit;
+        if (node.type.name === "codeBlock") {
+          touched = true;
+          return false;
+        }
+        return true;
       });
-      // 旧文档没碰到代码块时,再查新文档(覆盖 ``` 输入规则新建代码块)
+      // 新文档侧同时收集语言:覆盖 ``` 输入规则新建代码块与切换语言
       newDoc.nodesBetween(newFrom, newTo, (node) => {
-        if (node.type.name === "codeBlock") hit = true;
-        return !hit;
+        if (node.type.name === "codeBlock") {
+          touched = true;
+          const lang = resolveLang(node.attrs.language);
+          if (lang && !loadedLangs.has(lang)) needsLangLoad = true;
+          return false;
+        }
+        return true;
       });
     });
-    if (hit) break;
   }
-  return hit;
+  return { touched, needsLangLoad };
 }
 
 /** 确保高亮器 + 文档所需语言就绪后打 meta 触发重算;无代码块则完全不初始化。 */
@@ -395,7 +412,10 @@ function scheduleHighlightSync(view: EditorView, alive: () => boolean): void {
   });
 }
 
-/** 代码高亮插件:语言按需加载;仅代码块内容/数量变化时重 tokenize */
+/** 代码块内连续 Tab/键入时合并重分词:既不在 keydown 同步路径阻塞,也不逐键重跑 Shiki */
+const HIGHLIGHT_REBUILD_DELAY_MS = 60;
+
+/** 代码高亮插件:语言按需加载;仅代码块内容/数量变化时异步重 tokenize */
 export function codeHighlightPlugin(): Plugin {
   return new Plugin({
     key: codeHighlightKey,
@@ -404,33 +424,51 @@ export function codeHighlightPlugin(): Plugin {
         highlighter: null,
         decos: DecorationSet.empty,
         codeTouched: false,
+        needsLangLoad: false,
       }),
       apply(tr, prev, oldState, newState): CodeHighlightState {
-        // 高亮器就绪 / 新语言到位后经 meta 注入,并触发一次重算(未改动块走分词缓存)
         const meta = tr.getMeta(codeHighlightKey) as
-          | { highlighter?: HighlighterCore }
+          | { highlighter?: HighlighterCore; decos?: DecorationSet }
           | undefined;
-        const highlighter = meta?.highlighter ?? prev.highlighter;
-        if (meta) {
+        // 高亮器/新语言就绪后经 meta 注入,并同步重算一次(未改动块走分词缓存)
+        if (meta?.highlighter) {
           return {
-            highlighter,
-            decos: buildDecorations(newState.doc, highlighter),
-            codeTouched: true,
+            highlighter: meta.highlighter,
+            decos: buildDecorations(newState.doc, meta.highlighter),
+            codeTouched: false,
+            needsLangLoad: false,
+          };
+        }
+        // 防抖结束后的异步重分词结果
+        if (meta?.decos) {
+          return {
+            highlighter: prev.highlighter,
+            decos: meta.decos,
+            codeTouched: false,
+            needsLangLoad: false,
           };
         }
         if (!tr.docChanged) return prev;
-        const codeTouched = touchesCodeRange(oldState.doc, newState.doc, tr);
-        if (!codeTouched) {
+        const { touched, needsLangLoad } = inspectTouchedCode(
+          oldState.doc,
+          newState.doc,
+          tr,
+        );
+        if (!touched) {
           return {
-            highlighter,
+            highlighter: prev.highlighter,
             decos: prev.decos.map(tr.mapping, newState.doc),
             codeTouched: false,
+            needsLangLoad: false,
           };
         }
+        // 先映射旧装饰让本次事务尽快上屏;Shiki 重分词交给 view.update 的防抖任务,
+        // 避免在 Tab/键入的 keydown 同步路径里阻塞整块代码重分词。
         return {
-          highlighter,
-          decos: buildDecorations(newState.doc, highlighter),
+          highlighter: prev.highlighter,
+          decos: prev.highlighter ? prev.decos.map(tr.mapping, newState.doc) : prev.decos,
           codeTouched: true,
+          needsLangLoad,
         };
       },
     },
@@ -441,24 +479,80 @@ export function codeHighlightPlugin(): Plugin {
     },
     view(view) {
       let alive = true;
+      let rebuildTimer: number | undefined;
+      // 按住按键(如长按 Tab)时的键盘重复事件:期间只映射旧装饰,不触发重分词;
+      // 松键后再补一次,避免重分词落在连续按键的间隔里造成顿挫。
+      let repeatHeld = false;
       const isAlive = () => alive && !view.isDestroyed;
+      const clearRebuildTimer = () => {
+        if (rebuildTimer !== undefined) {
+          window.clearTimeout(rebuildTimer);
+          rebuildTimer = undefined;
+        }
+      };
+      const scheduleRebuild = () => {
+        if (rebuildTimer !== undefined) return;
+        rebuildTimer = window.setTimeout(() => {
+          rebuildTimer = undefined;
+          if (!isAlive() || repeatHeld) return;
+          const state = codeHighlightKey.getState(view.state);
+          if (!state?.highlighter || !state.codeTouched) return;
+          const decos = buildDecorations(view.state.doc, state.highlighter);
+          view.dispatch(view.state.tr.setMeta(codeHighlightKey, { decos }));
+        }, HIGHLIGHT_REBUILD_DELAY_MS);
+      };
+      const flushPendingAfterRepeat = () => {
+        const state = codeHighlightKey.getState(view.state);
+        if (state?.highlighter && state.codeTouched) scheduleRebuild();
+      };
+      const onKeyDown = (event: KeyboardEvent) => {
+        if (event.repeat) {
+          repeatHeld = true;
+          clearRebuildTimer();
+        } else if (repeatHeld) {
+          repeatHeld = false;
+        }
+      };
+      const onKeyUp = () => {
+        if (!repeatHeld) return;
+        repeatHeld = false;
+        flushPendingAfterRepeat();
+      };
+      const onWindowBlur = () => {
+        if (!repeatHeld) return;
+        repeatHeld = false;
+        flushPendingAfterRepeat();
+      };
+      view.dom.addEventListener("keydown", onKeyDown, true);
+      view.dom.addEventListener("keyup", onKeyUp, true);
+      window.addEventListener("blur", onWindowBlur);
       // 首帧后同步:让 setContent/点选先上屏,高亮异步补上
       const boot = window.requestAnimationFrame(() => {
         if (isAlive()) scheduleHighlightSync(view, isAlive);
       });
       return {
         update(v, prev) {
-          if (prev.doc.eq(v.state.doc)) return;
+          // 选区/焦点等不改文档的事务:PM 文档引用不变,直接跳过
+          if (prev.doc === v.state.doc) return;
           const state = codeHighlightKey.getState(v.state);
-          // 普通段落编辑不动代码块,跳过一次全文 collectDocLangs 扫描
-          if (state?.highlighter && !state.codeTouched) return;
-          const langs = collectDocLangs(v.state.doc);
-          if (!langs.length) return;
-          const missing = langs.some((id) => !loadedLangs.has(id));
-          if (missing || !state?.highlighter) scheduleHighlightSync(v, isAlive);
+          // 普通段落编辑不动代码块,不再扫全文 collectDocLangs
+          if (!state?.codeTouched) return;
+          if (!state.highlighter || state.needsLangLoad) {
+            scheduleHighlightSync(v, isAlive);
+            return;
+          }
+          if (repeatHeld) {
+            clearRebuildTimer();
+            return;
+          }
+          scheduleRebuild();
         },
         destroy() {
           alive = false;
+          clearRebuildTimer();
+          view.dom.removeEventListener("keydown", onKeyDown, true);
+          view.dom.removeEventListener("keyup", onKeyUp, true);
+          window.removeEventListener("blur", onWindowBlur);
           window.cancelAnimationFrame(boot);
         },
       };

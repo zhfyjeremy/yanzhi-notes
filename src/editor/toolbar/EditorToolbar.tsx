@@ -97,7 +97,7 @@ const ToolButton = forwardRef<HTMLButtonElement, ToolButtonProps>(function ToolB
         className={cn(
           "text-muted-foreground hover:text-foreground size-8 rounded-md",
           className,
-          active && "bg-selection text-foreground ring-primary/20 hover:text-foreground ring-1",
+          active && "bg-selection text-foreground hover:text-foreground",
         )}
         onMouseDown={(e) => e.preventDefault()}
         onClick={onClick}
@@ -236,7 +236,7 @@ export function EditorToolbar({
         <DropdownMenuTrigger asChild>
           <Button
             variant="ghost"
-            className="text-muted-foreground hover:text-foreground h-8 min-w-[4.5rem] justify-between gap-1 rounded-md px-2 font-normal"
+            className="text-muted-foreground hover:text-foreground h-8 w-20 shrink-0 justify-between gap-1 rounded-md px-2 font-normal"
             onMouseDown={(e) => e.preventDefault()}
           >
             <span className="truncate">{currentHeading.label}</span>
@@ -295,7 +295,7 @@ export function EditorToolbar({
               size="icon"
               className={cn(
                 "text-muted-foreground hover:text-foreground size-8 rounded-md yz-toolbar-hide-compact",
-                state.fontColor && "bg-selection text-foreground ring-primary/20 hover:text-foreground ring-1",
+                state.fontColor && "bg-selection text-foreground hover:text-foreground",
               )}
               onMouseDown={(e) => e.preventDefault()}
             >
@@ -354,7 +354,7 @@ export function EditorToolbar({
               size="icon"
               className={cn(
                 "text-muted-foreground hover:text-foreground size-8 rounded-md",
-                state.link && "bg-selection text-foreground ring-primary/20 hover:text-foreground ring-1",
+                state.link && "bg-selection text-foreground hover:text-foreground",
               )}
             >
               <Link2 className="size-4" />

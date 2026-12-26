@@ -332,7 +332,7 @@ export function DocTabs({
                   className={cn(
                     "group/tab chrome-tab relative flex h-8 min-w-[120px] max-w-[220px] shrink-0 cursor-pointer items-center gap-1.5 rounded-t-lg border border-b-0 px-2 text-left text-xs transition-colors outline-none",
                     active
-                      ? "chrome-tab-active border-transparent bg-selection text-foreground after:absolute after:inset-x-3 after:-bottom-[4px] after:h-[2px] after:rounded-full after:bg-primary after:content-['']"
+                      ? "chrome-tab-active border-transparent bg-selection text-primary after:absolute after:inset-x-3 after:-bottom-[4px] after:h-[2px] after:rounded-full after:bg-primary after:content-['']"
                       : "border-transparent text-muted-foreground hover:bg-hover/65 hover:text-foreground",
                     dragIndex === index && "opacity-55",
                     overIndex === index && dragIndex !== index && "border-primary/40",

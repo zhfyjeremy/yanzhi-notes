@@ -153,13 +153,13 @@ export function TableCellCopy({ editor, enabled }: TableCellCopyProps) {
             }, 120);
           }}
         >
-          <Hint label={copied ? "已复制" : "复制单元格"}>
+          <Hint label={copied ? "已复制" : "复制内容"}>
             <Button
               type="button"
               variant="outline"
               size="icon-xs"
               className="bg-raised border-border-subtle size-6 shadow-sm"
-              aria-label={copied ? "已复制" : "复制单元格"}
+              aria-label={copied ? "已复制" : "复制内容"}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => {
                 void writeClipboard(anchor.text).then(() => {

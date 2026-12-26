@@ -82,7 +82,7 @@ function BubbleBtn({
         type="button"
         className={cn(
           "text-muted-foreground hover:bg-hover hover:text-foreground flex size-7 cursor-pointer items-center justify-center rounded-md",
-          active && "bg-selection text-foreground ring-primary/20 ring-1",
+          active && "bg-selection text-foreground",
         )}
         onMouseDown={(e) => e.preventDefault()}
         onClick={onClick}
@@ -278,7 +278,7 @@ export function SelectionBubble({ editor, ai }: SelectionBubbleProps) {
                     type="button"
                     className={cn(
                       "text-muted-foreground hover:bg-hover hover:text-foreground flex size-7 cursor-pointer items-center justify-center rounded-md",
-                      state.fontColor && "bg-selection text-foreground ring-primary/20 ring-1",
+                      state.fontColor && "bg-selection text-foreground",
                     )}
                     onMouseDown={(e) => e.preventDefault()}
                   >
@@ -330,7 +330,7 @@ export function SelectionBubble({ editor, ai }: SelectionBubbleProps) {
                   type="button"
                   className={cn(
                     "text-muted-foreground hover:bg-hover hover:text-foreground flex size-7 cursor-pointer items-center justify-center rounded-md",
-                    state.link && "bg-selection text-foreground ring-primary/20 ring-1",
+                    state.link && "bg-selection text-foreground",
                   )}
                 >
                   <Link2 className="size-3.5" />
@@ -405,7 +405,7 @@ export function SelectionBubble({ editor, ai }: SelectionBubbleProps) {
                       type="button"
                       className={cn(
                         "text-muted-foreground hover:bg-hover hover:text-foreground inline-flex h-7 shrink-0 cursor-pointer items-center gap-0.5 rounded-md px-1.5 text-[11px] whitespace-nowrap",
-                        aiMenuOpen && "bg-selection text-foreground ring-primary/20 ring-1",
+                        aiMenuOpen && "bg-selection text-foreground",
                       )}
                       onMouseDown={(e) => e.preventDefault()}
                     >
