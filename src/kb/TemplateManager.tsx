@@ -277,7 +277,7 @@ export function TemplateWorkbench({
 
   if (!root) {
     return (
-      <div className="text-muted-foreground border-border-subtle rounded-lg border border-dashed p-8 text-center text-sm">
+      <div className="bg-settings-group text-muted-foreground rounded-xl p-8 text-center text-sm">
         未打开知识库,无法管理模板
       </div>
     );
@@ -290,7 +290,7 @@ export function TemplateWorkbench({
           <div className="min-w-0 flex-1">
             <input
               aria-label="模板名称"
-              className="border-border-subtle bg-raised focus:ring-ring h-9 w-full rounded-lg border px-3 text-sm outline-none focus:ring-2"
+              className="bg-settings-group focus:ring-ring h-9 w-full rounded-lg px-3 text-sm outline-none transition-shadow focus:ring-2"
               placeholder="模板名称"
               value={edit.name}
               onChange={(event) => setEdit({ ...edit, name: event.target.value })}
@@ -301,11 +301,11 @@ export function TemplateWorkbench({
                 }
               }}
             />
-            <p className="text-muted-foreground mt-1 text-[11px]">
+            <p className="text-muted-foreground mt-1 px-1 text-[11px]">
               模板存于当前知识库 `.yanzhi/templates/`;首行 H1 在新建文档时会自动剥离
             </p>
           </div>
-          <div className="bg-hover flex rounded-lg p-1" role="radiogroup" aria-label="模板查看方式">
+          <div className="bg-settings-group flex rounded-lg p-1" role="radiogroup" aria-label="模板查看方式">
             {(
               [
                 { id: false, label: "编辑", icon: Pencil },
@@ -318,8 +318,10 @@ export function TemplateWorkbench({
                 role="radio"
                 aria-checked={preview === id}
                 className={cn(
-                  "flex cursor-pointer items-center gap-1 rounded-md px-2 py-1.5 text-xs transition-colors",
-                  preview === id ? "bg-raised text-foreground shadow-sm" : "text-muted-foreground",
+                  "flex cursor-pointer items-center gap-1 rounded-md px-2 py-1.5 text-xs transition-all",
+                  preview === id
+                    ? "bg-editor text-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground",
                 )}
                 onClick={() => setPreview(id)}
               >
@@ -330,7 +332,7 @@ export function TemplateWorkbench({
           </div>
         </div>
 
-        <div className="border-border-subtle bg-editor h-[min(24rem,48vh)] overflow-y-auto rounded-lg border">
+        <div className="bg-editor h-[min(24rem,48vh)] overflow-y-auto rounded-xl shadow-sm">
           {preview ? (
             <div className="yz-editor-doc px-4 py-3" dangerouslySetInnerHTML={{ __html: mdToHtml(edit.content) }} />
           ) : (
@@ -348,7 +350,7 @@ export function TemplateWorkbench({
         </div>
 
         {(confirmCancel || confirmClose) && (
-          <div className="border-border-subtle bg-hover/50 rounded-lg border p-3 text-xs">
+          <div className="bg-settings-group rounded-xl p-3.5 text-xs">
             <p className="font-medium">有未保存的模板修改,确定丢弃吗?</p>
             <div className="mt-2 flex justify-end gap-2">
               <Button
@@ -401,7 +403,7 @@ export function TemplateWorkbench({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="border-border-subtle bg-raised focus-within:border-ring flex h-9 min-w-52 flex-1 items-center gap-2 rounded-lg border px-2.5">
+        <div className="bg-settings-group focus-within:ring-ring/40 flex h-9 min-w-52 flex-1 items-center gap-2 rounded-lg px-2.5 transition-shadow focus-within:ring-2">
           <Search className="text-muted-foreground size-3.5 shrink-0" />
           <input
             aria-label="搜索模板"
@@ -412,12 +414,12 @@ export function TemplateWorkbench({
           />
         </div>
         {onCreateFromCurrent && (
-          <Button variant="outline" disabled={busy} onClick={onCreateFromCurrent}>
+          <Button variant="secondary" disabled={busy} onClick={onCreateFromCurrent}>
             <Copy className="size-3.5" />
             从当前文档保存
           </Button>
         )}
-        <Button variant="outline" disabled={busy} onClick={() => void kbBackend.openTemplatesDir(root)}>
+        <Button variant="secondary" disabled={busy} onClick={() => void kbBackend.openTemplatesDir(root)}>
           <FolderOpen className="size-3.5" />
           打开文件夹
         </Button>
@@ -435,7 +437,7 @@ export function TemplateWorkbench({
 
       {templates.length === 0 ? (
         <div className="space-y-3">
-          <div className="text-muted-foreground border-border-subtle rounded-lg border border-dashed p-5 text-center">
+          <div className="bg-settings-group text-muted-foreground rounded-xl p-6 text-center">
             <LayoutTemplate className="mx-auto mb-2 size-5 opacity-55" />
             <p className="text-sm">尚无模板</p>
             <p className="mt-1 text-xs">可以从常用骨架开始,也可以把当前文档保存为模板</p>
@@ -446,7 +448,7 @@ export function TemplateWorkbench({
                 key={skeleton.id}
                 type="button"
                 disabled={busy}
-                className="border-border-subtle bg-raised/55 hover:border-primary/25 hover:bg-raised cursor-pointer rounded-lg border p-3 text-left transition-colors"
+                className="bg-settings-group hover:bg-settings-group-hover cursor-pointer rounded-xl p-3.5 text-left transition-colors"
                 onClick={() => void createSkeleton(skeleton.name, skeleton.content)}
               >
                 <span className="text-foreground block text-xs font-medium">{skeleton.name}</span>
@@ -456,17 +458,17 @@ export function TemplateWorkbench({
           </div>
         </div>
       ) : visibleTemplates.length === 0 ? (
-        <p className="text-muted-foreground border-border-subtle rounded-lg border border-dashed py-8 text-center text-xs">
+        <p className="bg-settings-group text-muted-foreground rounded-xl py-8 text-center text-xs">
           没有匹配的模板
         </p>
       ) : (
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid gap-2.5 sm:grid-cols-2">
           {visibleTemplates.map((item) => {
             const badges = templateBadges(item.content);
             return (
               <article
                 key={item.name}
-                className="border-border-subtle bg-raised/55 flex min-h-28 flex-col rounded-lg border p-3 transition-colors hover:border-primary/20"
+                className="bg-settings-group hover:bg-settings-group-hover flex min-h-28 flex-col rounded-xl p-3.5 transition-colors"
               >
                 <div className="flex min-w-0 items-start gap-2">
                   <span className="bg-selection text-primary flex size-7 shrink-0 items-center justify-center rounded-md">
@@ -485,7 +487,7 @@ export function TemplateWorkbench({
                     {badges.map((badge) => (
                       <span
                         key={badge.label}
-                        className="bg-hover text-muted-foreground rounded-full px-1.5 text-[10px] leading-4"
+                        className="bg-editor/80 text-muted-foreground rounded-full px-1.5 text-[10px] leading-4"
                       >
                         {badge.label}
                       </span>
@@ -530,7 +532,7 @@ export function TemplateWorkbench({
                 </div>
 
                 {confirmingDelete === item.name && (
-                  <div className="border-destructive/30 bg-destructive/5 mt-2 rounded-md border p-2 text-[11px]">
+                  <div className="bg-destructive/10 mt-2 rounded-lg p-2.5 text-[11px]">
                     <p className="text-destructive font-medium">删除「{item.name}」?不可恢复。</p>
                     <div className="mt-1.5 flex justify-end gap-1">
                       <Button size="xs" variant="ghost" onClick={() => setConfirmingDelete(null)}>

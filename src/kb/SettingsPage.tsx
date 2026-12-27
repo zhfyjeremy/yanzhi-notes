@@ -16,7 +16,7 @@ import {
   Sun,
   Trash2,
 } from "lucide-react";
-import { Minus, RotateCcw } from "lucide-react";
+import { ChevronDown, Minus, RotateCcw } from "lucide-react";
 import { kbBackend } from "./backend";
 import { TemplateWorkbench } from "./TemplateManager";
 import { AssetCleanupDialog } from "./AssetCleanupDialog";
@@ -137,6 +137,10 @@ const UI_STYLE_OPTIONS: {
   },
 ];
 
+/** 无边框控件底(设置窗内输入框/下拉统一用它,不再叠边框) */
+const SOFT_INPUT =
+  "bg-settings-control border-transparent focus-visible:border-transparent focus-visible:ring-2 focus-visible:ring-ring/35 dark:bg-settings-control dark:focus-visible:border-transparent";
+
 /** 代码主题选择:缩略预览直接消费 index.css 的 --code-* tokens,不另设色源。 */
 function CodeThemePicker({
   value,
@@ -156,19 +160,18 @@ function CodeThemePicker({
             role="radio"
             aria-checked={active}
             className={cn(
-              "border-border-subtle bg-raised/55 hover:border-primary/25 flex cursor-pointer items-center gap-3 rounded-lg border p-2.5 text-left transition-colors",
-              active && "bg-selection border-primary/25 ring-primary/10 ring-1",
+              "bg-settings-group hover:bg-settings-group-hover flex cursor-pointer items-center gap-3 rounded-xl p-2.5 text-left transition-all",
+              active && "bg-selection hover:bg-selection ring-primary/35 ring-2",
             )}
             onClick={() => onChange(option.value)}
           >
             <span
               aria-hidden="true"
               data-code-theme={option.value}
-              className="border-border-subtle flex h-12 min-w-0 flex-1 items-center overflow-hidden rounded-md border px-2 font-mono text-[10px]"
+              className="flex h-11 min-w-0 flex-1 items-center overflow-hidden rounded-lg px-2.5 font-mono text-[10px]"
               style={{
                 background: "var(--code-bg, var(--muted))",
                 color: "var(--code-fg, var(--foreground))",
-                borderColor: "var(--code-border, var(--border))",
               }}
             >
               <span style={{ color: "var(--code-kw)" }}>const</span>
@@ -184,7 +187,7 @@ function CodeThemePicker({
                 {option.description}
               </span>
             </span>
-            {active && <Check className="text-primary size-3.5 shrink-0" />}
+            {active && <Check className="text-primary size-3.5 shrink-0" strokeWidth={2.5} />}
           </button>
         );
       })}
@@ -198,15 +201,15 @@ function UiStylePreview({ style }: { style: UiStyle }) {
     return (
       <div
         aria-hidden
-        className="bg-workspace border-border-subtle flex h-[4.5rem] w-full overflow-hidden rounded-md border"
+        className="bg-workspace flex h-[4.5rem] w-full overflow-hidden rounded-lg shadow-sm"
       >
-        <div className="bg-sidebar border-border flex w-[26%] flex-col gap-1 border-r p-1.5">
+        <div className="bg-sidebar flex w-[26%] flex-col gap-1 p-1.5">
           <div className="bg-foreground/5 h-2 w-full rounded-[1px]" />
           <div className="bg-primary/15 h-2 w-full rounded-[2px]" />
           <div className="bg-foreground/5 mt-auto h-2 w-full rounded-[1px]" />
         </div>
         <div className="bg-editor flex flex-1 flex-col">
-          <div className="border-border flex h-3 items-center gap-0.5 border-b px-1.5">
+          <div className="flex h-3 items-center gap-0.5 px-1.5">
             <span className="bg-foreground/15 h-1 w-2 rounded-[1px]" />
             <span className="bg-foreground/15 h-1 w-2 rounded-[1px]" />
             <span className="bg-foreground/15 h-1 w-2 rounded-[1px]" />
@@ -221,16 +224,16 @@ function UiStylePreview({ style }: { style: UiStyle }) {
   return (
     <div
       aria-hidden
-      className="bg-workspace flex h-[4.5rem] w-full items-stretch gap-1 rounded-md p-1.5"
+      className="bg-workspace flex h-[4.5rem] w-full items-stretch gap-1 rounded-lg p-1.5 shadow-sm"
     >
-      <div className="bg-sidebar border-border-subtle flex w-[26%] flex-col gap-1 rounded-sm border p-1 shadow-sm">
-        <div className="bg-raised border-border-subtle h-2 w-full rounded-sm border shadow-[0_0.5px_0_color-mix(in_oklab,var(--foreground)_8%,transparent)]" />
-        <div className="bg-raised ring-primary/30 h-2 w-full rounded-sm shadow-sm ring-1" />
-        <div className="bg-raised/70 border-border-subtle mt-auto h-2 w-full rounded-sm border shadow-sm" />
+      <div className="bg-sidebar flex w-[26%] flex-col gap-1 rounded-md p-1 shadow-sm">
+        <div className="bg-raised h-2 w-full rounded-[3px] shadow-sm" />
+        <div className="bg-raised ring-primary/30 h-2 w-full rounded-[3px] shadow-sm ring-1" />
+        <div className="bg-raised/70 mt-auto h-2 w-full rounded-[3px] shadow-sm" />
       </div>
-      <div className="bg-editor border-border-subtle flex flex-1 flex-col rounded-sm border shadow-sm">
+      <div className="bg-editor flex flex-1 flex-col rounded-md shadow-sm">
         <div className="flex justify-center px-1 pt-1">
-          <div className="bg-raised border-border-subtle flex h-2.5 w-[70%] items-center justify-center gap-0.5 rounded-[3px] border shadow-sm">
+          <div className="bg-raised flex h-2.5 w-[70%] items-center justify-center gap-0.5 rounded-[4px] shadow-sm">
             <span className="bg-foreground/20 size-1 rounded-[1px]" />
             <span className="bg-foreground/20 size-1 rounded-[1px]" />
             <span className="bg-foreground/20 size-1 rounded-[1px]" />
@@ -252,7 +255,7 @@ function UiStylePicker({
   onChange: (v: UiStyle) => void;
 }) {
   return (
-    <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="界面风格">
+    <div className="grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="界面风格">
       {UI_STYLE_OPTIONS.map((opt) => {
         const active = value === opt.value;
         return (
@@ -262,8 +265,8 @@ function UiStylePicker({
             role="radio"
             aria-checked={active}
             className={cn(
-              "border-border-subtle bg-raised/55 hover:border-primary/25 flex cursor-pointer flex-col gap-2 rounded-lg border p-2.5 text-left transition-colors",
-              active && "bg-selection border-primary/25 ring-primary/10 ring-1",
+              "bg-settings-group hover:bg-settings-group-hover flex cursor-pointer flex-col gap-2.5 rounded-xl p-3 text-left transition-all",
+              active && "bg-selection hover:bg-selection ring-primary/35 ring-2",
             )}
             onClick={() => onChange(opt.value)}
           >
@@ -275,7 +278,7 @@ function UiStylePicker({
                   {opt.description}
                 </span>
               </span>
-              {active && <Check className="text-primary mt-0.5 size-3.5 shrink-0" />}
+              {active && <Check className="text-primary mt-0.5 size-3.5 shrink-0" strokeWidth={2.5} />}
             </span>
           </button>
         );
@@ -286,9 +289,9 @@ function UiStylePicker({
 
 function PageHeader({ title, description }: { title: string; description: string }) {
   return (
-    <header className="border-border-subtle mb-1 border-b pb-4">
-      <h2 className="text-base font-semibold tracking-[-0.01em]">{title}</h2>
-      <p className="text-muted-foreground mt-1 text-xs leading-5">{description}</p>
+    <header className="space-y-1.5 pb-1">
+      <h2 className="text-[22px] leading-7 font-semibold tracking-[-0.02em]">{title}</h2>
+      <p className="text-muted-foreground text-[13px] leading-5">{description}</p>
     </header>
   );
 }
@@ -309,8 +312,8 @@ function SettingsSection({
 }) {
   return (
     <section className="space-y-2" data-spy={spyId}>
-      <div className="flex items-center justify-between gap-3">
-        <h3 className="text-foreground/80 text-xs font-semibold tracking-[0.03em]">{title}</h3>
+      <div className="flex min-h-6 items-center justify-between gap-3 px-1">
+        <h3 className="text-muted-foreground text-[12px] font-medium">{title}</h3>
         {action}
       </div>
       {children}
@@ -319,7 +322,37 @@ function SettingsSection({
   );
 }
 
-/** 卡片式单选:比分段控件能承载一句说明,适合主题/启动这类语义选择。 */
+/** 无边框下拉:Apple 式填充底 + 自绘 chevron,替代原生带边框 select。 */
+function SelectControl({
+  ariaLabel,
+  value,
+  onChange,
+  disabled,
+  children,
+}: {
+  ariaLabel: string;
+  value: string;
+  onChange: (value: string) => void;
+  disabled?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <span className="relative inline-flex shrink-0 items-center">
+      <select
+        aria-label={ariaLabel}
+        disabled={disabled}
+        className="bg-settings-control hover:bg-settings-control-hover focus-visible:ring-ring/40 h-7 cursor-pointer appearance-none rounded-md pr-7 pl-2.5 text-xs outline-none transition-colors focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-45"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      >
+        {children}
+      </select>
+      <ChevronDown className="text-muted-foreground pointer-events-none absolute right-2 size-3.5" />
+    </span>
+  );
+}
+
+/** 卡片式单选:启动方式用分组列表,主题用 Apple 分段控件。 */
 function OptionCards<T extends string>({
   options,
   value,
@@ -333,9 +366,45 @@ function OptionCards<T extends string>({
   ariaLabel: string;
   columns?: 1 | 3;
 }) {
+  if (columns === 3) {
+    return (
+      <div
+        className="bg-settings-group grid grid-cols-3 gap-1 rounded-xl p-1"
+        role="radiogroup"
+        aria-label={ariaLabel}
+      >
+        {options.map(({ value: optionValue, label, description, icon: Icon }) => {
+          const active = value === optionValue;
+          return (
+            <button
+              key={optionValue}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              className={cn(
+                "flex cursor-pointer flex-col items-center gap-1.5 rounded-lg px-3 py-3 text-center transition-all",
+                active
+                  ? "bg-editor text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+              onClick={() => onChange(optionValue)}
+            >
+              {Icon && (
+                <Icon className={cn("size-4", active ? "text-primary" : "opacity-70")} />
+              )}
+              <span className="text-xs font-medium">{label}</span>
+              {description && (
+                <span className="text-muted-foreground text-[10px] leading-4">{description}</span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    );
+  }
   return (
     <div
-      className={cn("gap-2", columns === 3 ? "grid grid-cols-3" : "flex flex-col")}
+      className="bg-settings-group divide-settings-separator divide-y overflow-hidden rounded-xl"
       role="radiogroup"
       aria-label={ariaLabel}
     >
@@ -348,9 +417,8 @@ function OptionCards<T extends string>({
             role="radio"
             aria-checked={active}
             className={cn(
-              "border-border-subtle bg-raised/55 hover:border-primary/25 flex cursor-pointer items-center gap-2.5 rounded-lg border p-2.5 text-left transition-colors",
-              active && "bg-selection border-primary/25 ring-primary/10 ring-1",
-              columns === 3 && "flex-col items-start",
+              "hover:bg-settings-group-hover flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left transition-colors",
+              active && "bg-selection/70 hover:bg-selection/70",
             )}
             onClick={() => onChange(optionValue)}
           >
@@ -358,21 +426,23 @@ function OptionCards<T extends string>({
               <span
                 className={cn(
                   "flex size-7 shrink-0 items-center justify-center rounded-md",
-                  active ? "bg-primary/15 text-primary" : "bg-hover text-muted-foreground",
+                  active
+                    ? "bg-primary/15 text-primary"
+                    : "bg-settings-control text-muted-foreground",
                 )}
               >
                 <Icon className="size-4" />
               </span>
             )}
             <span className="min-w-0 flex-1">
-              <span className="block text-xs font-medium">{label}</span>
+              <span className={cn("block text-[13px]", active && "font-medium")}>{label}</span>
               {description && (
-                <span className="text-muted-foreground mt-0.5 block text-[10px] leading-4">
+                <span className="text-muted-foreground mt-0.5 block text-[11px] leading-4">
                   {description}
                 </span>
               )}
             </span>
-            {active && <Check className="text-primary size-3.5 shrink-0" />}
+            {active && <Check className="text-primary size-4 shrink-0" strokeWidth={2.5} />}
           </button>
         );
       })}
@@ -380,15 +450,32 @@ function OptionCards<T extends string>({
   );
 }
 
-/** 行组:统一卡片容器 + 行分隔(设置行的唯一形态) */
+/** 行组:无边框圆角分组面 + 发丝行分隔(macOS 系统设置式) */
 function Group({ children }: { children: React.ReactNode }) {
-  return <div className="divide-y divide-border-subtle border-border-subtle overflow-hidden rounded-lg border">{children}</div>;
+  return (
+    <div className="bg-settings-group divide-settings-separator divide-y overflow-hidden rounded-xl">
+      {children}
+    </div>
+  );
 }
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
+function Row({
+  label,
+  hint,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  children: React.ReactNode;
+}) {
   return (
-    <div className="flex items-center justify-between gap-4 px-3 py-2.5 text-sm">
-      <span>{label}</span>
+    <div className="flex min-h-11 items-center justify-between gap-4 px-4 py-2.5 text-[13px]">
+      <span className="min-w-0">
+        <span className="block">{label}</span>
+        {hint && (
+          <span className="text-muted-foreground mt-0.5 block text-[11px] leading-4">{hint}</span>
+        )}
+      </span>
       {children}
     </div>
   );
@@ -406,19 +493,8 @@ function SwitchRow({
   checked: boolean;
   onCheckedChange: (v: boolean) => void;
 }) {
-  if (hint) {
-    return (
-      <div className="flex items-center justify-between gap-4 px-3 py-2.5 text-sm">
-        <span className="min-w-0">
-          {label}
-          <span className="text-muted-foreground mt-0.5 block text-[11px] leading-4">{hint}</span>
-        </span>
-        <Switch checked={checked} onCheckedChange={onCheckedChange} aria-label={label} />
-      </div>
-    );
-  }
   return (
-    <Row label={label}>
+    <Row label={label} hint={hint}>
       <Switch checked={checked} onCheckedChange={onCheckedChange} aria-label={label} />
     </Row>
   );
@@ -427,7 +503,7 @@ function SwitchRow({
 function ValueRow({ label, value }: { label: string; value: string }) {
   return (
     <Row label={label}>
-      <span className="text-muted-foreground max-w-[65%] truncate text-xs" title={value}>
+      <span className="text-muted-foreground max-w-[62%] truncate text-xs" title={value}>
         {value}
       </span>
     </Row>
@@ -435,7 +511,7 @@ function ValueRow({ label, value }: { label: string; value: string }) {
 }
 
 const Hint = ({ children }: { children: React.ReactNode }) => (
-  <p className="text-muted-foreground text-[11px]">{children}</p>
+  <p className="text-muted-foreground/80 px-1 text-[11px] leading-4">{children}</p>
 );
 
 /** 独立模板分类:模板属于当前知识库,不再混入“通用”的应用级设置。 */
@@ -486,7 +562,7 @@ function AssetCleanupRow() {
   return (
     <Row label="未引用资源">
       <Button
-        variant="outline"
+        variant="secondary"
         size="sm"
         className="h-7 px-2.5 text-xs"
         disabled={!root}
@@ -518,11 +594,11 @@ function NumberInput({
 }) {
   const set = (next: number) => onChange(Math.min(max, Math.max(min, Math.round(next))));
   return (
-    <span className="border-border-subtle bg-raised flex h-8 items-center rounded-lg border">
+    <span className="bg-settings-control flex h-7 items-center rounded-md">
       <button
         type="button"
         aria-label={`减少${ariaLabel}`}
-        className="text-muted-foreground hover:text-foreground hover:bg-hover flex size-7 cursor-pointer items-center justify-center rounded-l-md"
+        className="text-muted-foreground hover:text-foreground hover:bg-foreground/[0.05] flex size-7 cursor-pointer items-center justify-center rounded-l-md transition-colors"
         disabled={value <= min}
         onClick={() => set(value - 1)}
       >
@@ -531,7 +607,7 @@ function NumberInput({
       <input
         type="number"
         aria-label={ariaLabel}
-        className="h-full w-14 bg-transparent text-center text-sm tabular-nums outline-none"
+        className="h-full w-12 bg-transparent text-center text-[13px] tabular-nums outline-none"
         value={value}
         min={min}
         max={max}
@@ -541,12 +617,12 @@ function NumberInput({
         }}
       />
       {unit && (
-        <span className="text-muted-foreground pr-2 text-[10px] tabular-nums">{unit}</span>
+        <span className="text-muted-foreground pr-1.5 text-[10px] tabular-nums">{unit}</span>
       )}
       <button
         type="button"
         aria-label={`增加${ariaLabel}`}
-        className="text-muted-foreground hover:text-foreground hover:bg-hover flex size-7 cursor-pointer items-center justify-center rounded-r-md"
+        className="text-muted-foreground hover:text-foreground hover:bg-foreground/[0.05] flex size-7 cursor-pointer items-center justify-center rounded-r-md transition-colors"
         disabled={value >= max}
         onClick={() => set(value + 1)}
       >
@@ -569,8 +645,8 @@ function AccentPicker({
   const activeId = customAccent ? null : value;
   const activePreset = activeId ? ACCENT_PRESETS.find((p) => p.id === activeId) : undefined;
   return (
-    <div>
-      <div className="grid grid-cols-6 gap-2" role="group" aria-label="主色预设">
+    <div className="bg-settings-group rounded-xl p-4">
+      <div className="grid grid-cols-6 gap-2.5" role="group" aria-label="主色预设">
         {ACCENT_PRESETS.map((p) => {
           const active = activeId === p.id;
           return (
@@ -584,10 +660,10 @@ function AccentPicker({
                 type="button"
                 aria-pressed={active}
                 className={cn(
-                  "relative h-8 w-full cursor-pointer rounded-md border transition-transform",
+                  "relative h-8 w-full cursor-pointer rounded-lg transition-all",
                   active
-                    ? "ring-primary border-primary/40 scale-105 ring-2"
-                    : "hover:border-foreground/40 hover:scale-110 border-black/10 dark:border-white/15",
+                    ? "ring-primary ring-offset-settings-group scale-105 ring-2 ring-offset-2"
+                    : "hover:scale-110",
                 )}
                 style={{ backgroundColor: p.swatch }}
                 onClick={() => onChange(p.id)}
@@ -600,7 +676,7 @@ function AccentPicker({
           );
         })}
       </div>
-      <p className="text-muted-foreground mt-1.5 text-xs">
+      <p className="text-muted-foreground mt-3 text-xs">
         {customAccent
           ? "使用自定义主色,点击色块可回到预设"
           : `当前:${activePreset?.name ?? "—"}${activeId === DEFAULT_ACCENT ? " · 默认" : ""}`}
@@ -635,7 +711,7 @@ function DeskPicker({
   dark: boolean;
 }) {
   return (
-    <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="台面背景">
+    <div className="grid grid-cols-3 gap-2.5" role="radiogroup" aria-label="台面背景">
       {DESK_PRESETS.map((p) => {
         const active = value === p.id;
         const tone = dark ? p.dark : p.light;
@@ -647,13 +723,13 @@ function DeskPicker({
             aria-label={`台面:${p.name}`}
             aria-checked={active}
             className={cn(
-              "hover:border-primary/50 cursor-pointer rounded-lg border p-2 text-left transition-colors",
-              active ? "ring-primary border-primary/40 ring-2" : "border-border-subtle hover:border-primary/25",
+              "bg-settings-group hover:bg-settings-group-hover cursor-pointer rounded-xl p-2 text-left transition-all",
+              active && "bg-selection hover:bg-selection ring-primary/35 ring-2",
             )}
             onClick={() => onChange(p.id)}
           >
             <span
-              className="relative flex h-9 w-full items-stretch gap-1 overflow-hidden rounded-md p-1"
+              className="relative flex h-10 w-full items-stretch gap-1 overflow-hidden rounded-lg p-1"
               style={{ backgroundColor: dark ? tone.workspace : p.swatch }}
             >
               <span
@@ -666,14 +742,13 @@ function DeskPicker({
               />
               {active && (
                 <Check
-                  className="absolute top-1/2 left-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 drop-shadow"
+                  className="text-foreground absolute top-1/2 left-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 drop-shadow"
                   strokeWidth={3}
-                  style={{ color: dark ? "hsl(40 20% 96%)" : "hsl(25 15% 20%)" }}
                 />
               )}
             </span>
-            <span className="mt-1.5 flex items-center justify-between text-xs">
-              {p.name}
+            <span className="mt-2 flex items-center justify-between px-0.5 text-xs">
+              <span className={cn(active && "font-medium")}>{p.name}</span>
               {p.id === DEFAULT_DESK && (
                 <span className="text-muted-foreground text-[10px]">默认</span>
               )}
@@ -847,11 +922,11 @@ export function SettingsPage({
     settings.editorWidth === 800;
   const snapshotDefault = settings.snapshotKeep === 30 && settings.snapshotIntervalMin === 5;
   return (
-    <div className="bg-editor text-foreground flex h-full min-h-0 text-sm">
-      <nav className="bg-sidebar border-border-subtle flex w-36 shrink-0 flex-col gap-3 border-r p-2">
+    <div className="bg-editor text-foreground flex h-full min-h-0 text-[13px]">
+      <nav className="bg-sidebar flex w-52 shrink-0 flex-col gap-4 overflow-y-auto p-3">
         {NAV_GROUPS.map((group) => (
-          <div key={group.title} className="space-y-1">
-            <p className="text-muted-foreground/60 px-2.5 text-[10px] font-semibold tracking-[0.06em]">
+          <div key={group.title} className="space-y-0.5">
+            <p className="text-muted-foreground/75 px-2.5 pt-1 pb-1.5 text-[11px] font-medium">
               {group.title}
             </p>
             {group.tabs
@@ -861,24 +936,29 @@ export function SettingsPage({
                   key={id}
                   aria-current={tab === id}
                   className={cn(
-                    "flex h-9 w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 text-left text-[13px] transition-colors",
+                    "flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] transition-colors",
                     tab === id
-                      ? "bg-raised text-foreground ring-primary/15 shadow-[0_1px_2px_color-mix(in_oklab,var(--workspace)_45%,transparent)] font-medium ring-1"
-                      : "text-muted-foreground hover:text-foreground hover:bg-hover",
+                      ? "bg-foreground/[0.07] text-foreground font-medium"
+                      : "text-muted-foreground hover:bg-foreground/[0.04] hover:text-foreground",
                   )}
                   onClick={() => changeTab(id)}
                 >
-                  <Icon className={cn("size-4 shrink-0", tab === id && "text-primary")} />
+                  <Icon className={cn("size-4 shrink-0", tab === id ? "text-primary" : "opacity-80")} />
                   {label}
                 </button>
               ))}
           </div>
         ))}
-        <span className="text-muted-foreground/60 mt-auto px-2.5 pt-2 text-[10px]">砚知 v{APP_VERSION}</span>
+        <span className="text-muted-foreground/60 mt-auto px-2.5 pt-2 text-[11px]">砚知 v{APP_VERSION}</span>
       </nav>
 
       <div ref={scrollRef} className="min-w-0 flex-1 overflow-y-auto">
-        <div className={cn("mx-auto space-y-5 p-6", ["templates", "appearance"].includes(tab) ? "max-w-2xl" : "max-w-lg")}>
+        <div
+          className={cn(
+            "mx-auto space-y-7 px-8 py-8",
+            ["templates", "appearance"].includes(tab) ? "max-w-[760px]" : "max-w-[620px]",
+          )}
+        >
           <PageHeader title={PAGE_META[tab].title} description={PAGE_META[tab].description} />
 
           {tab === "general" && (
@@ -918,7 +998,7 @@ export function SettingsPage({
           {tab === "templates" && (
             <>
               {pendingTab && (
-                <div className="border-border-subtle bg-hover/50 mb-3 rounded-lg border p-3 text-xs">
+                <div className="bg-settings-group mb-3 rounded-xl p-3.5 text-xs">
                   <p className="font-medium">模板修改尚未保存,切换分类会丢弃这些修改。</p>
                   <div className="mt-2 flex justify-end gap-2">
                     <Button size="sm" variant="ghost" onClick={() => setPendingTab(null)}>
@@ -946,19 +1026,19 @@ export function SettingsPage({
           )}
 
           {tab === "appearance" && (
-            <div className="flex gap-5">
+            <div className="flex gap-6">
               <nav aria-label="外观分区" className="w-16 shrink-0">
-                <div className="sticky top-6 flex flex-col gap-0.5">
+                <div className="sticky top-8 flex flex-col gap-0.5">
                   {APPEARANCE_SECTIONS.map(({ id, label }) => (
                     <button
                       key={id}
                       type="button"
                       aria-current={appearanceActive === id}
                       className={cn(
-                        "flex h-7 cursor-pointer items-center border-l-2 pl-2.5 text-left text-xs transition-colors",
+                        "flex h-7 cursor-pointer items-center rounded-md px-2 text-left text-xs transition-colors",
                         appearanceActive === id
-                          ? "border-primary text-primary font-medium"
-                          : "text-muted-foreground hover:text-foreground border-transparent",
+                          ? "bg-foreground/[0.06] text-foreground font-medium"
+                          : "text-muted-foreground hover:text-foreground hover:bg-foreground/[0.04]",
                       )}
                       onClick={() => jumpToAppearanceSection(id)}
                     >
@@ -967,7 +1047,7 @@ export function SettingsPage({
                   ))}
                 </div>
               </nav>
-              <div className="min-w-0 flex-1 space-y-5">
+              <div className="min-w-0 flex-1 space-y-7">
               <SettingsSection
                 spyId="ui-style"
                 title="界面风格"
@@ -1010,7 +1090,7 @@ export function SettingsPage({
                       <input
                         type="color"
                         aria-label="自定义主色"
-                        className="border-border-subtle bg-raised h-7 w-10 cursor-pointer rounded border p-0.5"
+                        className="bg-settings-control h-7 w-10 cursor-pointer appearance-none rounded-md p-0.5 [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-[5px] [&::-webkit-color-swatch]:border-0"
                         value={settings.customAccent ?? "#2f80c1"}
                         onChange={(e) => onChange({ customAccent: e.target.value })}
                       />
@@ -1056,29 +1136,25 @@ export function SettingsPage({
               >
                 <Group>
                   <Row label="字体">
-                    <select
-                      aria-label="正文字体"
-                      className="border-border-subtle bg-raised h-8 cursor-pointer rounded-md border px-2 text-xs outline-none"
+                    <SelectControl
+                      ariaLabel="正文字体"
                       value={settings.readerFont}
-                      onChange={(e) => onChange({ readerFont: e.target.value as ReaderFont })}
+                      onChange={(v) => onChange({ readerFont: v as ReaderFont })}
                     >
                       <option value="default">系统默认</option>
                       <option value="serif">宋体</option>
                       <option value="kai">楷体</option>
-                    </select>
+                    </SelectControl>
                   </Row>
                   <Row label="宽度">
-                    <select
-                      aria-label="正文宽度"
-                      className="border-border-subtle bg-raised h-8 cursor-pointer rounded-md border px-2 text-xs outline-none"
+                    <SelectControl
+                      ariaLabel="正文宽度"
                       value={settings.editorWidthMode}
-                      onChange={(e) =>
-                        onChange({ editorWidthMode: e.target.value as EditorWidthMode })
-                      }
+                      onChange={(v) => onChange({ editorWidthMode: v as EditorWidthMode })}
                     >
                       <option value="adaptive">自适应</option>
                       <option value="fixed">固定宽度</option>
-                    </select>
+                    </SelectControl>
                   </Row>
                   {settings.editorWidthMode === "fixed" && (
                     <RangeRow
@@ -1260,18 +1336,17 @@ export function SettingsPage({
                     onCheckedChange={(v) => onChange({ exportOutline: v })}
                   />
                   <Row label="标题对齐">
-                    <select
-                      aria-label="导出文档标题对齐"
+                    <SelectControl
+                      ariaLabel="导出文档标题对齐"
                       disabled={!settings.exportDocTitle}
-                      className="border-border-subtle bg-raised h-8 cursor-pointer rounded-md border px-2 text-xs outline-none disabled:cursor-not-allowed disabled:opacity-45"
                       value={settings.exportTitleAlign}
-                      onChange={(e) =>
-                        onChange({ exportTitleAlign: e.target.value as "left" | "center" })
+                      onChange={(v) =>
+                        onChange({ exportTitleAlign: v as "left" | "center" })
                       }
                     >
                       <option value="left">居左</option>
                       <option value="center">居中</option>
-                    </select>
+                    </SelectControl>
                   </Row>
                 </Group>
               </SettingsSection>
@@ -1280,19 +1355,19 @@ export function SettingsPage({
                 title="Pandoc"
                 hint="DOCX 导出使用用户本机 Pandoc;砚知不内置、不自动下载"
                 action={
-                  <Button size="xs" variant="outline" disabled={pandocChecking} onClick={() => void checkPandoc()}>
+                  <Button size="xs" variant="ghost" className="text-muted-foreground" disabled={pandocChecking} onClick={() => void checkPandoc()}>
                     {pandocChecking ? "检测中…" : "重新检测"}
                   </Button>
                 }
               >
                 <Group>
                   {!pandocChecking && pandocStatus && !pandocStatus.installed && (
-                    <div className="border-border-subtle bg-raised grid gap-2 px-3 py-3 text-xs">
-                      <div className="text-foreground text-sm font-medium">Pandoc 未就绪</div>
+                    <div className="grid gap-2 px-4 py-3.5 text-xs">
+                      <div className="text-foreground text-[13px] font-medium">Pandoc 未就绪</div>
                       <p className="text-muted-foreground leading-5">
                         Word 导出需要 Pandoc 3+。砚知保持本地离线，不会内置或自动下载外部转换器。
                       </p>
-                      <code className="border-border-subtle bg-background overflow-x-auto rounded-md border px-2 py-1.5 font-mono whitespace-nowrap">
+                      <code className="bg-settings-control overflow-x-auto rounded-md px-2.5 py-1.5 font-mono whitespace-nowrap">
                         {isWindowsPandocGuide
                           ? "winget install --id JohnMacFarlane.Pandoc"
                           : "brew install pandoc"}
@@ -1304,24 +1379,21 @@ export function SettingsPage({
                     </div>
                   )}
                   <Row label="Word 代码块配色">
-                    <select
-                      aria-label="Word 代码块配色"
-                      className="border-border-subtle bg-raised h-8 cursor-pointer rounded-md border px-2 text-xs outline-none"
+                    <SelectControl
+                      ariaLabel="Word 代码块配色"
                       value={settings.docxCodeThemeMode}
-                      onChange={(e) =>
-                        onChange({ docxCodeThemeMode: e.target.value as DocxCodeThemeMode })
-                      }
+                      onChange={(v) => onChange({ docxCodeThemeMode: v as DocxCodeThemeMode })}
                     >
                       <option value="none">无主题（默认）</option>
                       <option value="current">跟随当前主题</option>
                       <option value="yanzhi">砚知默认</option>
-                    </select>
+                    </SelectControl>
                   </Row>
                   <Row label="Pandoc 路径">
-                    <span className="flex w-full items-center gap-2">
+                    <span className="flex min-w-0 flex-1 items-center gap-2">
                       <Input
                         aria-label="Pandoc 路径"
-                        className="bg-raised h-8 flex-1 font-mono text-xs"
+                        className={cn("h-7 flex-1 font-mono text-xs", SOFT_INPUT)}
                         placeholder="自动检测 PATH / 常见安装位置"
                         value={pandocPathInput}
                         onChange={(e) => setPandocPathInput(e.target.value)}
@@ -1332,7 +1404,7 @@ export function SettingsPage({
                           void checkPandoc();
                         }}
                       />
-                      <Button size="sm" variant="outline" onClick={() => void pickPandoc()}>
+                      <Button size="sm" variant="secondary" className="h-7 shrink-0 px-2.5 text-xs" onClick={() => void pickPandoc()}>
                         选择
                       </Button>
                     </span>
@@ -1368,7 +1440,7 @@ export function SettingsPage({
                   />
                   <Row label="自定义 reference doc">
                     <span className="flex items-center gap-2">
-                      <Button size="sm" variant="outline" onClick={() => void pickReferenceDoc()}>
+                      <Button size="sm" variant="secondary" className="h-7 px-2.5 text-xs" onClick={() => void pickReferenceDoc()}>
                         选择
                       </Button>
                       {settings.docxReferencePath && (
@@ -1392,18 +1464,15 @@ export function SettingsPage({
               >
                 <Group>
                   <Row label="嵌入策略">
-                    <select
-                      aria-label="外链图片嵌入策略"
-                      className="border-border-subtle bg-raised h-8 cursor-pointer rounded-md border px-2 text-xs outline-none"
+                    <SelectControl
+                      ariaLabel="外链图片嵌入策略"
                       value={settings.docxRemoteImageMode}
-                      onChange={(e) =>
-                        onChange({ docxRemoteImageMode: e.target.value as DocxRemoteImageMode })
-                      }
+                      onChange={(v) => onChange({ docxRemoteImageMode: v as DocxRemoteImageMode })}
                     >
                       <option value="ask">每次询问（推荐）</option>
                       <option value="always">总是下载并嵌入</option>
                       <option value="never">不请求，导出为链接</option>
-                    </select>
+                    </SelectControl>
                   </Row>
                   <ValueRow label="安全限制" value="仅 http/https 图片 · 禁内网地址 · 单图 25MB · 总量 100MB" />
                 </Group>
@@ -1431,7 +1500,7 @@ export function SettingsPage({
               <Group>
                 <ValueRow label="索引时机" value="保存时自动更新" />
                 <Row label="索引异常或内容缺失">
-                  <Button size="sm" variant="outline" onClick={onRebuildIndex}>
+                  <Button size="sm" variant="secondary" className="h-7 px-2.5 text-xs" onClick={onRebuildIndex}>
                     重建索引
                   </Button>
                 </Row>

@@ -62,7 +62,21 @@ pnpm vitest run -t "lists"                                         # 按名过�
 - React 18(不升 19)、TypeScript、Vite、Tauri 2
 - 编辑器 Tiptap/ProseMirror;md 解析 markdown-it(**不换 remark**)
 - Tailwind v4 + shadcn/ui(radix 底座);图标 lucide-react;不引入 framer-motion
-- React 侧不写死色值:唯一色源是 `src/index.css` 的 design tokens(语雀系蓝 + 偏暖灰阶,`:root`/`.dark` 双值),组件一律用 CSS 变量
+- React 侧不写死色值:唯一色源是 `src/index.css` 的 design tokens(默认苔绿主色 + 偏暖灰阶,12 预设含语雀系蓝「砚蓝」,`:root`/`.dark` 双值),组件一律用 CSS 变量;信息窗视觉遵循下方「UI 设计规范」
+
+## UI 设计规范(macOS 系统设置风格)
+
+设置、更新日志、关于等辅助窗与信息面板统一采用 **macOS 系统设置(Sequoia)式**视觉:无边框分组列表、填充面区分层级、宽松留白、克制强调色。**禁止「边框套边框」**:不要给卡片/列表项再套 `border` + `ring` + 内嵌带边框子卡片。
+
+- **分组列表**:分组容器用无边框圆角填充面 `bg-settings-group rounded-xl overflow-hidden`,行间用发丝线 `divide-settings-separator divide-y`;行内边距 `px-4 py-2.5`、最小行高 `min-h-11`;分区标题 `text-[12px] font-medium text-muted-foreground` 放在卡片上方,说明文字 `text-[11px] text-muted-foreground/80` 放在卡片下方。分组内不要再嵌套带边框卡片。
+- **控件**:输入框/下拉/数字步进统一无边框填充底 `bg-settings-control`(hover `bg-settings-control-hover`),聚焦用 `ring-2 ring-ring/35`;下拉用 `SelectControl`(自绘 ChevronDown);行内次要按钮用 `variant="secondary"`,不要用 `outline` 边框按钮;开关沿用 `Switch`。
+- **选择器**:少量枚举用 Apple 分段控件(轨道 `bg-settings-group rounded-xl p-1`,选中块 `bg-editor shadow-sm`);带说明的语义单选用列表行 + 右侧主色 Check;视觉卡片/色块/主题预览用无边框填充块 `bg-settings-group rounded-xl`,选中加 `bg-selection ring-2 ring-primary/35`(或主色环 + `ring-offset-settings-group`),不要给每块再描 border。
+- **侧栏**:`bg-sidebar`,不加 `border-r`;选中项中性浅填充 `bg-foreground/[0.07] font-medium` + 图标 `text-primary`,不用 ring/阴影卡片。
+- **窗口页头**:标题 `text-[22px] font-semibold tracking-[-0.02em]`,下方一行 13px muted 描述;**不加 `border-b` 分隔线**;独立窗口不要「圆角图标块 + 顶栏」模板,关于页用居中大图标 Hero。
+- **留白/字号**:设置内容区 `mx-auto max-w-[620px] px-8 py-8 space-y-7`(模板/外观 `max-w-[760px]`);正文 13px、辅助 11~12px;卡片圆角 `rounded-xl`。
+- **颜色**:只用 `src/index.css` design tokens;信息窗分组/控件统一走 `--settings-group` / `--settings-group-hover` / `--settings-control` / `--settings-control-hover` / `--settings-separator`(已映射为 Tailwind `settings-*` 工具类),新增 token 必须同时给 `:root` 与 `.dark` 双值。
+- **可达性**:改样式不得删改既有 `aria-label`、`role="radiogroup"/radio`、`aria-checked`、`aria-pressed`、`aria-current` 等语义属性。
+- 适用范围:设置各分类、更新日志、关于及后续新增的信息/偏好类窗口;编辑正文与工作区壳层继续沿用既有 token 与语雀式排版。
 
 ## 编辑器架构(核心不变量)
 

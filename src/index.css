@@ -40,6 +40,12 @@
   --code-border: var(--border);
   --code-fg: hsl(25 15% 13%);
   --selection: color-mix(in oklab, var(--primary) 11%, var(--editor) 89%);
+  /* 设置/信息窗(macOS 系统设置式分组):无边框分组面、控件底与行分隔发丝线 */
+  --settings-group: color-mix(in oklab, var(--foreground) 3.5%, var(--editor));
+  --settings-group-hover: color-mix(in oklab, var(--foreground) 5.5%, var(--editor));
+  --settings-control: color-mix(in oklab, var(--foreground) 5%, var(--editor));
+  --settings-control-hover: color-mix(in oklab, var(--foreground) 8%, var(--editor));
+  --settings-separator: color-mix(in oklab, var(--foreground) 8%, transparent);
   /* 悬停删除行/列/表格时的预览底色 */
   --delete-preview: #fdf5f6;
   /* 正文光标色:主色混 18% 前景色(浅色模式压深、深色模式提亮),抵消 1px 抗锯齿发虚 */
@@ -138,6 +144,11 @@
   --code-border: var(--border);
   --code-fg: hsl(36 20% 92%);
   --selection: color-mix(in oklab, var(--primary) 18%, var(--editor) 82%);
+  --settings-group: color-mix(in oklab, var(--foreground) 4.5%, var(--editor));
+  --settings-group-hover: color-mix(in oklab, var(--foreground) 7%, var(--editor));
+  --settings-control: color-mix(in oklab, var(--foreground) 6%, var(--editor));
+  --settings-control-hover: color-mix(in oklab, var(--foreground) 9%, var(--editor));
+  --settings-separator: color-mix(in oklab, var(--foreground) 10%, transparent);
   --delete-preview: color-mix(in oklab, #fdf5f6 12%, var(--editor) 88%);
   --link: hsl(204 85% 62%);
 
@@ -348,6 +359,11 @@
   --color-raised: var(--raised);
   --color-hover: var(--surface-hover);
   --color-selection: var(--selection);
+  --color-settings-group: var(--settings-group);
+  --color-settings-group-hover: var(--settings-group-hover);
+  --color-settings-control: var(--settings-control);
+  --color-settings-control-hover: var(--settings-control-hover);
+  --color-settings-separator: var(--settings-separator);
   --radius-sm: calc(var(--radius) - 2px);
   --radius-md: var(--radius);
   --radius-lg: calc(var(--radius) + 2px);

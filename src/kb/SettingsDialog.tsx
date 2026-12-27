@@ -56,7 +56,7 @@ export function SettingsDialog({
   }, [open, initialTab]);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="h-[540px] max-w-[720px] gap-0 overflow-hidden p-0">
+      <DialogContent className="h-[600px] max-w-[820px] gap-0 overflow-hidden p-0">
         <DialogTitle className="sr-only">设置</DialogTitle>
         <DialogDescription className="sr-only">设置存放在本机应用目录,与知识库文件互不影响</DialogDescription>
         {open && (

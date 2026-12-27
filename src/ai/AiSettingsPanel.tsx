@@ -28,8 +28,15 @@ import { cn } from "@/lib/utils";
  * 服务商:Kimi / 智谱 / DeepSeek 预设 + 自定义 OpenAI 兼容 Endpoint。
  */
 
+const SOFT_INPUT =
+  "bg-settings-control border-transparent focus-visible:border-transparent focus-visible:ring-2 focus-visible:ring-ring/35 dark:bg-settings-control dark:focus-visible:border-transparent";
+
 function Group({ children }: { children: React.ReactNode }) {
-  return <div className="border-border-subtle divide-border-subtle divide-y overflow-hidden rounded-xl border">{children}</div>;
+  return (
+    <div className="bg-settings-group divide-settings-separator divide-y overflow-hidden rounded-xl">
+      {children}
+    </div>
+  );
 }
 
 function Row({
@@ -42,8 +49,8 @@ function Row({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex items-start justify-between gap-4 px-3.5 py-3">
-      <div className="min-w-0 pt-0.5">
+    <div className="flex items-center justify-between gap-4 px-4 py-3">
+      <div className="min-w-0">
         <p className="text-[13px] font-medium">{label}</p>
         {hint && <p className="text-muted-foreground mt-0.5 text-[11px] leading-4">{hint}</p>}
       </div>
@@ -66,17 +73,17 @@ function Field({
   children: React.ReactNode;
 }) {
   return (
-    <div className="space-y-2 px-3.5 py-3.5">
+    <div className="space-y-2.5 px-4 py-3.5">
       <div className="flex min-w-0 items-start gap-2.5">
         {step && (
           <span
             className={cn(
-              "mt-px flex size-5 shrink-0 items-center justify-center rounded-md border text-[10px] font-semibold tabular-nums",
+              "mt-px flex size-5 shrink-0 items-center justify-center rounded-md text-[10px] font-semibold tabular-nums",
               stepState === "done"
-                ? "border-primary/35 bg-selection text-primary"
+                ? "bg-selection text-primary"
                 : stepState === "active"
-                  ? "border-primary/45 bg-primary/10 text-primary"
-                  : "border-border-subtle bg-raised/70 text-muted-foreground",
+                  ? "bg-primary/12 text-primary"
+                  : "bg-settings-control text-muted-foreground",
             )}
             aria-hidden
           >
@@ -248,8 +255,8 @@ export function AiSettingsPanel({
   };
 
   return (
-    <div className="space-y-5">
-      <aside className="border-primary/35 bg-selection/40 relative overflow-hidden rounded-xl border border-l-[3px] border-l-primary px-3.5 py-3">
+    <div className="space-y-6">
+      <aside className="bg-selection/70 relative overflow-hidden rounded-xl px-4 py-3.5">
         <div className="flex gap-2.5">
           <Shield className="text-primary mt-0.5 size-4 shrink-0" />
           <div className="min-w-0 space-y-1 text-[12px] leading-5">
@@ -262,7 +269,7 @@ export function AiSettingsPanel({
         </div>
       </aside>
 
-      <div className="border-border-subtle bg-raised/45 rounded-xl border px-3.5 py-3">
+      <div className="bg-settings-group rounded-xl px-4 py-3.5">
         <div className="flex min-w-0 items-center gap-2.5">
           <PhaseIcon phase={phase} />
           <div className="min-w-0 flex-1">
@@ -270,8 +277,10 @@ export function AiSettingsPanel({
               <p className="text-[13px] font-medium">{status.title}</p>
               <span
                 className={cn(
-                  "border-border-subtle rounded-md border px-1.5 py-0.5 text-[10px]",
-                  phase === "ready" ? "bg-selection text-primary" : "text-muted-foreground",
+                  "rounded-md px-1.5 py-0.5 text-[10px]",
+                  phase === "ready"
+                    ? "bg-primary/12 text-primary"
+                    : "bg-settings-control text-muted-foreground",
                 )}
               >
                 {status.badge}
@@ -292,8 +301,8 @@ export function AiSettingsPanel({
             <li
               key={step.label}
               className={cn(
-                "border-border-subtle rounded-md border px-1.5 py-0.5",
-                step.done ? "bg-selection text-primary" : "text-muted-foreground",
+                "rounded-md px-1.5 py-0.5",
+                step.done ? "bg-selection text-primary" : "bg-settings-control text-muted-foreground",
               )}
             >
               {i + 1}. {step.label}
@@ -303,7 +312,7 @@ export function AiSettingsPanel({
       </div>
 
       <section className="space-y-2">
-        <h3 className="text-muted-foreground px-0.5 text-[11px] font-semibold tracking-wide">开关与连接</h3>
+        <h3 className="text-muted-foreground px-1 text-[12px] font-medium">开关与连接</h3>
         <Group>
           <Row label="启用 AI 助手" hint="关闭后编辑器内隐藏 AI 入口,且不发起模型请求">
             <Switch
@@ -320,17 +329,17 @@ export function AiSettingsPanel({
             step="1"
             stepState={interfaceReady ? "done" : "active"}
           >
-            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+            <div className="bg-settings-control grid grid-cols-2 gap-1 rounded-xl p-1 sm:grid-cols-4">
               {AI_PROVIDERS.map((p) => (
                 <button
                   key={p.id}
                   type="button"
                   onClick={() => selectProvider(p.id)}
                   className={cn(
-                    "border-border-subtle h-9 rounded-lg border text-[12px] font-medium transition-colors",
+                    "h-8 rounded-lg text-[12px] font-medium transition-all",
                     settings.aiProvider === p.id
-                      ? "bg-selection text-foreground ring-primary/25 ring-1"
-                      : "bg-raised/60 text-muted-foreground hover:text-foreground hover:bg-hover",
+                      ? "bg-editor text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground",
                   )}
                 >
                   {p.label}
@@ -349,7 +358,7 @@ export function AiSettingsPanel({
                   aiVerified: false,
                 });
               }}
-              className={cn(!isCustom && "bg-muted/40 text-muted-foreground")}
+              className={cn("h-9", SOFT_INPUT, !isCustom && "text-muted-foreground")}
             />
           </Field>
 
@@ -371,7 +380,7 @@ export function AiSettingsPanel({
                   placeholder={configured ? "••••••••  (已保存)" : "sk-…"}
                   autoComplete="off"
                   onChange={(e) => setKeyDraft(e.target.value)}
-                  className="pr-9"
+                  className={cn("h-9 pr-9", SOFT_INPUT)}
                 />
                 <button
                   type="button"
@@ -423,7 +432,7 @@ export function AiSettingsPanel({
             stepState={!configured ? "locked" : modelReady ? "done" : "active"}
           >
             {availableModels.length > 0 && (
-              <div className="border-border-subtle bg-muted/25 max-h-44 overflow-y-auto rounded-lg border p-2">
+              <div className="bg-settings-control max-h-44 overflow-y-auto rounded-xl p-2">
                 <div className="flex flex-wrap gap-1.5">
                   {availableModels.map((m) => (
                     <button
@@ -434,10 +443,10 @@ export function AiSettingsPanel({
                         onChange({ aiModel: m, aiVerified: false });
                       }}
                       className={cn(
-                        "border-border-subtle rounded-md border px-2.5 py-1 text-[11px] transition-colors",
+                        "rounded-md px-2.5 py-1 text-[11px] transition-colors",
                         !manualModel && settings.aiModel === m
-                          ? "bg-selection text-foreground ring-primary/25 ring-1"
-                          : "text-muted-foreground hover:text-foreground hover:bg-hover",
+                          ? "bg-editor text-primary shadow-sm font-medium"
+                          : "text-muted-foreground hover:text-foreground",
                       )}
                     >
                       {m}
@@ -453,7 +462,9 @@ export function AiSettingsPanel({
                 readOnly={!manualModel && availableModels.length > 0}
                 onChange={(e) => onChange({ aiModel: e.target.value, aiVerified: false })}
                 className={cn(
-                  !manualModel && availableModels.length > 0 && "bg-muted/40 text-muted-foreground",
+                  "h-9",
+                  SOFT_INPUT,
+                  !manualModel && availableModels.length > 0 && "text-muted-foreground",
                 )}
               />
               {availableModels.length > 0 && (
@@ -470,7 +481,7 @@ export function AiSettingsPanel({
             </div>
           </Field>
 
-          <div className="flex items-center gap-2 px-3.5 py-3">
+          <div className="flex items-center gap-2 px-4 py-3">
             <Button
               type="button"
               size="sm"

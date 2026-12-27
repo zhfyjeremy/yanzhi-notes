@@ -47,36 +47,40 @@ export function ChangelogWindow() {
     setExpandedReleases((current) => ({ ...current, [version]: !current[version] }));
 
   return (
-    <div className="bg-background text-foreground flex h-screen flex-col overflow-hidden">
-      <header className="border-border-subtle bg-sidebar/80 shrink-0 border-b px-5 py-4">
-        <div className="flex items-center gap-3">
-          <span className="bg-primary/10 text-primary flex size-9 shrink-0 items-center justify-center rounded-xl">
-            <History className="size-4.5" />
-          </span>
+    <div className="bg-editor text-foreground flex h-screen flex-col overflow-hidden">
+      <header className="shrink-0 px-8 pt-8 pb-4">
+        <div className="mx-auto flex max-w-[720px] items-center justify-between gap-4">
           <div className="min-w-0">
-            <h1 className="text-base font-semibold">更新日志</h1>
-            <p className="text-muted-foreground mt-0.5 text-xs">
+            <h1 className="text-[22px] leading-7 font-semibold tracking-[-0.02em]">更新日志</h1>
+            <p className="text-muted-foreground mt-1 text-[13px]">
               查看每个版本的新功能、体验优化与问题修复
             </p>
           </div>
+          <span className="bg-settings-group text-primary flex size-10 shrink-0 items-center justify-center rounded-full">
+            <History className="size-4.5" />
+          </span>
         </div>
       </header>
 
-      <main className="bg-editor min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-2xl px-6 py-4">
-          <div className="space-y-4">
-            <div className="bg-editor/95 border-border-subtle/60 sticky top-0 z-10 -mx-1 space-y-2.5 border-b px-1 pt-1 pb-3 backdrop-blur-sm">
+      <main className="min-h-0 flex-1 overflow-y-auto px-8">
+        <div className="mx-auto max-w-[720px] pb-10">
+          <div className="space-y-3">
+            <div className="bg-editor/90 sticky top-0 z-10 space-y-3 pt-1 pb-4 backdrop-blur-xl">
               <label className="relative block">
-                <Search className="text-muted-foreground/70 pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2" />
+                <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2" />
                 <Input
                   aria-label="搜索更新日志"
-                  className="bg-raised/60 border-border-subtle/80 focus-visible:bg-raised pl-8"
+                  className="bg-settings-group h-9 rounded-xl border-transparent pl-9 text-[13px] focus-visible:border-transparent focus-visible:ring-2 focus-visible:ring-ring/35 dark:bg-settings-group dark:focus-visible:border-transparent"
                   placeholder="搜索版本或更新内容"
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                 />
               </label>
-              <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="按更新类型筛选">
+              <div
+                className="bg-settings-group inline-flex flex-wrap items-center gap-1 rounded-xl p-1"
+                role="group"
+                aria-label="按更新类型筛选"
+              >
                 {filters.map((filter) => {
                   const Icon = filter.icon;
                   const active = category === filter.id;
@@ -86,19 +90,19 @@ export function ChangelogWindow() {
                       type="button"
                       aria-pressed={active}
                       className={cn(
-                        "flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-xs transition-colors",
+                        "flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs transition-all",
                         active
-                          ? "bg-primary/10 text-primary font-medium"
-                          : "text-muted-foreground hover:bg-hover hover:text-foreground",
+                          ? "bg-editor text-foreground font-medium shadow-sm"
+                          : "text-muted-foreground hover:text-foreground",
                       )}
                       onClick={() => setCategory(filter.id)}
                     >
-                      <Icon className="size-3" />
+                      <Icon className={cn("size-3.5", active && "text-primary")} />
                       <span>{filter.label}</span>
                       <span
                         className={cn(
-                          "rounded-full px-1.5 py-px text-[10px] leading-4 tabular-nums",
-                          active ? "bg-primary/10" : "bg-hover",
+                          "rounded-md px-1.5 py-px text-[10px] leading-4 tabular-nums",
+                          active ? "bg-settings-group text-muted-foreground" : "text-muted-foreground/70",
                         )}
                       >
                         {categoryCounts[filter.id]}
@@ -110,7 +114,7 @@ export function ChangelogWindow() {
             </div>
 
             {filteredReleases.length === 0 ? (
-              <div className="bg-raised/40 text-muted-foreground flex flex-col items-center gap-2 rounded-xl py-10 text-xs">
+              <div className="bg-settings-group text-muted-foreground flex flex-col items-center gap-2 rounded-xl py-12 text-xs">
                 <Search className="size-5 opacity-40" />
                 没有匹配的更新记录
               </div>
@@ -131,30 +135,30 @@ export function ChangelogWindow() {
                       <span
                         aria-hidden="true"
                         className={cn(
-                          "ring-editor absolute top-[15px] left-[3px] z-10 size-[7px] rounded-full ring-[3px]",
-                          release.current ? "bg-primary" : "bg-border",
+                          "ring-editor absolute top-[17px] left-[3px] z-10 size-[7px] rounded-full ring-[3px]",
+                          release.current ? "bg-primary" : "bg-foreground/20",
                         )}
                       />
                       {!isLast && (
                         <span
                           aria-hidden="true"
-                          className="bg-border-subtle/80 absolute top-[26px] bottom-0 left-[6px] w-px"
+                          className="bg-settings-separator absolute top-[28px] bottom-0 left-[6px] w-px"
                         />
                       )}
-                      <section className="pb-3">
+                      <section className="pb-2">
                         <button
                           type="button"
-                          className="group hover:bg-hover/60 -mx-2 flex w-[calc(100%+1rem)] cursor-pointer items-start gap-3 rounded-lg px-2 py-2 text-left transition-colors"
+                          className="group hover:bg-settings-group/70 -mx-2 flex w-[calc(100%+1rem)] cursor-pointer items-start gap-3 rounded-xl px-2 py-2 text-left transition-colors"
                           aria-expanded={expanded}
                           onClick={() => toggleRelease(release.version)}
                         >
                           <span className="min-w-0 flex-1">
                             <span className="flex flex-wrap items-center gap-2">
-                              <span className="text-foreground text-sm font-semibold tracking-[-0.01em] tabular-nums">
+                              <span className="text-foreground text-[15px] font-semibold tracking-[-0.01em] tabular-nums">
                                 v{release.version}
                               </span>
                               {release.current && (
-                                <span className="bg-primary/10 text-primary rounded-full px-2 py-0.5 text-[10px] font-medium">
+                                <span className="bg-selection text-primary rounded-full px-2 py-0.5 text-[10px] font-medium">
                                   当前
                                 </span>
                               )}
@@ -167,14 +171,14 @@ export function ChangelogWindow() {
                           </span>
                           <ChevronDown
                             className={cn(
-                              "text-muted-foreground/70 group-hover:text-muted-foreground mt-0.5 size-4 shrink-0 transition-transform duration-200",
+                              "text-muted-foreground/70 group-hover:text-muted-foreground mt-1 size-4 shrink-0 transition-transform duration-200",
                               expanded && "rotate-180",
                             )}
                           />
                         </button>
 
                         {expanded && (
-                          <div className="space-y-4 pt-2 pb-1 pl-2">
+                          <div className="space-y-4 pt-2 pb-2 pl-1">
                             {groups.map(({ kind, items }) => {
                               const meta = categoryMeta[kind];
                               const Icon = meta.icon;
@@ -185,16 +189,17 @@ export function ChangelogWindow() {
                                       className={cn(
                                         "flex size-5 items-center justify-center rounded-md",
                                         kind === "feature" && "bg-primary/10 text-primary",
-                                        kind === "improvement" && "bg-hover text-muted-foreground",
+                                        kind === "improvement" &&
+                                          "bg-settings-group text-muted-foreground",
                                         kind === "fix" && "bg-destructive/10 text-destructive",
                                       )}
                                     >
                                       <Icon className="size-3" />
                                     </span>
-                                    <span className="text-foreground/80 text-xs font-medium">
+                                    <span className="text-foreground/75 text-xs font-medium">
                                       {meta.label}
                                     </span>
-                                    <span className="bg-border-subtle/80 h-px flex-1" />
+                                    <span className="bg-settings-separator h-px flex-1" />
                                     <span className="text-muted-foreground/70 text-[10px] tabular-nums">
                                       {items.length}
                                     </span>
@@ -203,7 +208,7 @@ export function ChangelogWindow() {
                                     {items.map((item) => (
                                       <li
                                         key={item.text}
-                                        className="text-foreground/85 hover:bg-hover/50 -mx-2 flex gap-2.5 rounded-md px-2 py-1.5 text-[13px] leading-6 transition-colors"
+                                        className="text-foreground/85 hover:bg-settings-group/70 -mx-2 flex gap-2.5 rounded-lg px-2 py-1.5 text-[13px] leading-6 transition-colors"
                                       >
                                         <span
                                           aria-hidden="true"

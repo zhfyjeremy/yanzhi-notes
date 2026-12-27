@@ -1,4 +1,3 @@
-import { Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import appIcon from "../../src-tauri/icons/icon.png";
 import { useSettings } from "../settings";
@@ -15,7 +14,7 @@ export function AboutWindow() {
         invoke("open_aux_window", { label: "changelog", tab: null }).catch((e) => console.error(e)),
       );
     } else {
-      window.open(`${window.location.pathname}#/changelog`, "_blank", "width=700,height=680");
+      window.open(`${window.location.pathname}#/changelog`, "_blank", "width=760,height=720");
     }
   };
 
@@ -41,62 +40,52 @@ export function AboutWindow() {
   ];
 
   return (
-    <div className="bg-background text-foreground flex h-screen flex-col overflow-hidden">
-      <header className="border-border-subtle bg-sidebar/80 shrink-0 border-b px-5 py-4">
-        <div className="flex items-center gap-3">
-          <span className="bg-primary/10 text-primary flex size-9 shrink-0 items-center justify-center rounded-xl">
-            <Info className="size-4.5" />
-          </span>
-          <div className="min-w-0">
-            <h1 className="text-base font-semibold">关于</h1>
-            <p className="text-muted-foreground mt-0.5 text-xs">查看版本、产品边界与当前能力范围</p>
-          </div>
-        </div>
-      </header>
-
-      <main className="bg-editor min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-xl space-y-5 px-6 py-6">
-          <div className="border-border-subtle bg-background flex items-center gap-4 rounded-xl border p-4">
+    <div className="bg-editor text-foreground flex h-screen flex-col overflow-hidden">
+      <main className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto max-w-[560px] space-y-8 px-7 py-10">
+          <header className="flex flex-col items-center text-center">
             <img
               src={appIcon}
               alt="砚知图标"
-              className="size-16 shrink-0 drop-shadow-sm"
-              width={64}
-              height={64}
+              className="size-24 shrink-0 drop-shadow-[0_10px_24px_color-mix(in_oklab,var(--foreground)_18%,transparent)]"
+              width={96}
+              height={96}
             />
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <span className="text-lg leading-none font-semibold">砚知</span>
-                <span className="bg-hover text-muted-foreground rounded-full px-2 py-0.5 text-[11px] tabular-nums">
-                  v{APP_VERSION}
-                </span>
-              </div>
-              <p className="text-muted-foreground mt-2 text-sm">一方砚,存所知。</p>
-              <div className="mt-3">
-                <Button size="sm" variant="outline" onClick={openChangelog}>
-                  查看更新日志
-                </Button>
-              </div>
+            <h1 className="mt-4 text-[26px] leading-8 font-semibold tracking-[-0.02em]">砚知</h1>
+            <p className="text-muted-foreground mt-1 text-[13px]">一方砚,存所知。</p>
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+              <span className="bg-settings-group text-muted-foreground rounded-full px-2.5 py-1 text-[11px] tabular-nums">
+                版本 v{APP_VERSION}
+              </span>
+              <Button size="sm" variant="secondary" onClick={openChangelog}>
+                查看更新日志
+              </Button>
             </div>
-          </div>
+          </header>
 
-          <p className="text-muted-foreground text-sm leading-6">
+          <p className="text-muted-foreground text-center text-[13px] leading-6">
             「砚」为落笔之器,「知」为所积之识。砚知把笔记存进你电脑上的文件夹:文档是标准
             Markdown,双链串联所思,复制整个文件夹即完成备份。
           </p>
 
           <section className="space-y-2">
-            <div>
-              <h2 className="text-foreground text-xs font-medium">产品边界</h2>
-              <p className="text-muted-foreground/70 mt-0.5 text-[11px]">
+            <div className="px-1">
+              <h2 className="text-muted-foreground text-[12px] font-medium">产品边界</h2>
+              <p className="text-muted-foreground/75 mt-0.5 text-[11px]">
                 本地优先不是封闭:联网能力都由你的配置和内容显式触发
               </p>
             </div>
-            <div className="divide-border-subtle border-border-subtle divide-y overflow-hidden rounded-lg border">
+            <div className="bg-settings-group divide-settings-separator divide-y overflow-hidden rounded-xl">
               {productRules.map((rule) => (
-                <div key={rule.label} className="flex items-center justify-between gap-4 px-3 py-2.5">
-                  <span className="text-foreground shrink-0 text-xs">{rule.label}</span>
-                  <span className="text-muted-foreground max-w-[65%] truncate text-xs" title={rule.value}>
+                <div
+                  key={rule.label}
+                  className="flex items-center justify-between gap-4 px-4 py-3 text-[13px]"
+                >
+                  <span className="text-foreground shrink-0">{rule.label}</span>
+                  <span
+                    className="text-muted-foreground max-w-[68%] truncate text-xs"
+                    title={rule.value}
+                  >
                     {rule.value}
                   </span>
                 </div>
@@ -105,24 +94,21 @@ export function AboutWindow() {
           </section>
 
           <section className="space-y-2">
-            <div>
-              <h2 className="text-foreground text-xs font-medium">能力概览</h2>
-              <p className="text-muted-foreground/70 mt-0.5 text-[11px]">当前版本已包含的核心能力</p>
+            <div className="px-1">
+              <h2 className="text-muted-foreground text-[12px] font-medium">能力概览</h2>
+              <p className="text-muted-foreground/75 mt-0.5 text-[11px]">当前版本已包含的核心能力</p>
             </div>
             <div className="grid grid-cols-2 gap-2">
               {capabilities.map((item) => (
-                <div
-                  key={item.title}
-                  className="border-border-subtle bg-background rounded-lg border p-3"
-                >
-                  <div className="text-foreground text-xs font-medium">{item.title}</div>
+                <div key={item.title} className="bg-settings-group rounded-xl p-3.5">
+                  <div className="text-foreground text-[13px] font-medium">{item.title}</div>
                   <p className="text-muted-foreground mt-1 text-[11px] leading-4">{item.detail}</p>
                 </div>
               ))}
             </div>
           </section>
 
-          <p className="text-muted-foreground/70 text-center text-[11px]">© 2026 砚知</p>
+          <p className="text-muted-foreground/70 pb-2 text-center text-[11px]">© 2026 砚知</p>
         </div>
       </main>
     </div>
