@@ -109,10 +109,10 @@ export function HistoryPanel({ docRel, version, intervalMin, listHistory, onSnap
   useEffect(refresh, [refresh, version]);
 
   return (
-    <section className="border-border-subtle flex max-h-64 shrink-0 flex-col border-t">
+    <section className="border-settings-separator flex max-h-64 shrink-0 flex-col border-t">
       <header className="flex h-10 shrink-0 items-center gap-1 px-3">
         <button
-          className="text-muted-foreground hover:text-foreground flex cursor-pointer items-center gap-1 rounded-md px-1 py-0.5 text-[11px] font-semibold tracking-[0.03em]"
+          className="text-muted-foreground hover:text-foreground flex cursor-pointer items-center gap-1 rounded-md px-1 py-0.5 text-[12px] font-medium"
           onClick={() => setCollapsed((v) => !v)}
         >
           {collapsed ? (
@@ -123,7 +123,7 @@ export function HistoryPanel({ docRel, version, intervalMin, listHistory, onSnap
           历史版本
         </button>
         {entries.length > 0 && (
-          <span className="bg-selection text-primary ring-primary/15 rounded-full px-1.5 text-[10px] leading-4 ring-1">
+          <span className="bg-foreground/[0.06] text-muted-foreground rounded-full px-1.5 text-[10px] leading-4 tabular-nums">
             {entries.length}
           </span>
         )}
@@ -131,7 +131,7 @@ export function HistoryPanel({ docRel, version, intervalMin, listHistory, onSnap
           <Hint label="打快照(手动,不受间隔限制)">
             <button
               aria-label="打快照"
-              className="text-muted-foreground hover:text-foreground hover:bg-hover flex size-7 cursor-pointer items-center justify-center rounded-md"
+              className="text-muted-foreground hover:text-foreground hover:bg-foreground/[0.05] flex size-6 cursor-pointer items-center justify-center rounded-md transition-colors"
               onClick={() => void onSnapshot()}
             >
               <Camera className="size-3.5" />
@@ -142,7 +142,7 @@ export function HistoryPanel({ docRel, version, intervalMin, listHistory, onSnap
       {!collapsed && (
         <div className="max-h-56 min-h-0 flex-1 space-y-2 overflow-y-auto px-2 pb-3">
           {entries.length === 0 ? (
-            <div className="text-muted-foreground mx-1 rounded-lg border border-dashed border-border-subtle px-3 py-5 text-center">
+            <div className="text-muted-foreground bg-settings-group mx-1 rounded-lg px-3 py-5 text-center">
               <Camera className="mx-auto mb-1.5 size-4 opacity-55" />
               <p className="text-xs">暂无快照</p>
               <p className="mt-1 text-[10px] leading-4">
@@ -154,20 +154,20 @@ export function HistoryPanel({ docRel, version, intervalMin, listHistory, onSnap
           ) : (
             groups.map((group) => (
               <section key={group.key} aria-label={`${group.label}的历史版本`}>
-                <h4 className="text-muted-foreground/65 mb-1 pl-6 text-[10px] font-semibold tracking-[0.04em]">
+                <h4 className="text-muted-foreground/70 mb-1 pl-6 text-[11px] font-medium">
                   {group.label}
                 </h4>
                 <div className="relative ml-2 space-y-1">
                   <span
                     aria-hidden="true"
-                    className="bg-border-subtle absolute top-2 bottom-2 left-[3px] w-px"
+                    className="bg-settings-separator absolute top-2 bottom-2 left-[3px] w-px"
                   />
                   {group.items.map(({ entry, delta }) => (
                     <button
                       key={entry.id}
                       onClick={() => onOpenEntry(entry)}
                       title={`${formatSnapshotTime(entry.time)} 的快照,点击查看与恢复`}
-                      className="group hover:bg-hover relative flex w-full cursor-pointer items-center gap-2 rounded-lg py-1.5 pr-2 pl-6 text-left transition-colors"
+                      className="group hover:bg-foreground/[0.04] relative flex w-full cursor-pointer items-center gap-2 rounded-lg py-1.5 pr-2 pl-6 text-left transition-colors"
                     >
                       <span
                         aria-hidden="true"
@@ -187,7 +187,7 @@ export function HistoryPanel({ docRel, version, intervalMin, listHistory, onSnap
                       <span
                         className={cn(
                           "shrink-0 rounded-full px-1.5 text-[10px] leading-4 tabular-nums",
-                          entry.auto ? "bg-hover text-muted-foreground" : "bg-selection text-primary",
+                          entry.auto ? "bg-settings-control text-muted-foreground" : "bg-selection text-primary",
                         )}
                       >
                         {entry.auto ? "自动" : "手动"}

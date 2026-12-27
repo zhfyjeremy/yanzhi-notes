@@ -169,7 +169,7 @@ export function TocPanel({
       <header className="flex h-10 shrink-0 items-center justify-between px-3">
         <button
           onClick={() => setCollapsed((v) => !v)}
-          className="text-muted-foreground hover:text-foreground flex cursor-pointer items-center gap-1 rounded-md px-1 py-0.5 text-[11px] font-semibold tracking-[0.03em]"
+          className="text-muted-foreground hover:text-foreground flex cursor-pointer items-center gap-1 rounded-md px-1 py-0.5 text-[12px] font-medium"
         >
           {collapsed ? (
             <ChevronRight className="size-3.5 shrink-0" />
@@ -185,8 +185,8 @@ export function TocPanel({
               aria-label={searchOpen ? "关闭大纲搜索" : "搜索大纲"}
               aria-pressed={searchOpen}
               className={cn(
-                "text-muted-foreground hover:text-foreground hover:bg-hover flex size-6 cursor-pointer items-center justify-center rounded-md",
-                searchOpen && "bg-selection text-foreground",
+                "text-muted-foreground hover:text-foreground hover:bg-foreground/[0.05] flex size-6 cursor-pointer items-center justify-center rounded-md transition-colors",
+                searchOpen && "bg-foreground/[0.06] text-foreground",
               )}
               onClick={() => {
                 if (searchOpen) closeSearch();
@@ -205,7 +205,7 @@ export function TocPanel({
         <>
         {searchOpen && (
           <div className="px-2 pb-1.5">
-            <div className="border-border-subtle bg-raised focus-within:border-ring flex h-7 items-center gap-1.5 rounded-md border px-2">
+            <div className="bg-settings-control focus-within:ring-ring/35 flex h-7 items-center gap-1.5 rounded-md px-2 focus-within:ring-2">
               <Search className="text-muted-foreground size-3 shrink-0" />
               <input
                 ref={searchInputRef}
@@ -274,14 +274,16 @@ export function TocPanel({
               aria-current={activePos === heading.pos ? "location" : undefined}
               onClick={() => jumpTo(heading.pos)}
               className={cn(
-                "hover:bg-hover relative block w-full cursor-pointer truncate rounded-md py-1.5 pr-2 text-left text-xs leading-5 transition-colors",
+                "hover:bg-foreground/[0.04] relative block w-full cursor-pointer truncate rounded-md py-1.5 pr-2 text-left text-xs leading-5 transition-colors",
                 activePos === heading.pos
-                  ? "bg-selection text-primary after:absolute after:inset-y-2 after:left-0 after:w-0.5 after:rounded-full after:bg-primary after:content-[''] font-medium"
+                  ? "bg-foreground/[0.06] text-primary font-medium"
                   : searchOpen && searchActive === i
-                    ? "bg-selection text-foreground"
-                  : heading.text
-                    ? "text-muted-foreground hover:text-foreground"
-                    : "text-muted-foreground/50 italic hover:text-muted-foreground",
+                    ? "bg-foreground/[0.06] text-foreground"
+                    : heading.text
+                      ? heading.level <= 2
+                        ? "text-foreground/75 hover:text-foreground"
+                        : "text-muted-foreground hover:text-foreground"
+                      : "text-muted-foreground/50 italic hover:text-muted-foreground",
               )}
               style={{ paddingLeft: 12 + (heading.level - 1) * 12 }}
               title={heading.text}

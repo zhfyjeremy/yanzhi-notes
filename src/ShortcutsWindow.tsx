@@ -19,8 +19,8 @@ import { cn } from "@/lib/utils";
  * 查找条(find-replace)实现一一对应。改键或新增时同步此表。
  * useSettings 只为挂主题(跟随主窗/设置窗的 yz-settings 广播)。
  *
- * 视觉:工程「规格表」——等宽小标 + 键帽 + 点线引线,信息密而不吵。
- * 颜色只走 design token(PRD §12),浅深主题同一套结构。
+ * 视觉:沿用 macOS 系统设置式无边框分组列表(见 AGENTS.md「UI 设计规范」):
+ * 浅灰圆角分组面 + 发丝分隔线 + 无边框键帽;颜色只走 design token(PRD §12)。
  */
 
 const FIXED_GROUPS: { title: string; rows: [string, string][] }[] = [
@@ -75,17 +75,15 @@ const FIXED_GROUPS: { title: string; rows: [string, string][] }[] = [
   },
 ];
 
-/** 键帽:等宽字 + 底部投影,像真键盘上的键 */
+/** 键帽:无边框填充 + 轻投影,像系统偏好设置里的快捷键提示 */
 function Kbd({ combo, active }: { combo: string; active?: boolean }) {
   return (
     <kbd
       className={cn(
-        "inline-flex h-[26px] min-w-[26px] items-center justify-center rounded-[6px] border px-1.5",
+        "inline-flex h-[26px] min-w-[26px] items-center justify-center rounded-md px-2",
         "font-mono text-[11px] leading-none tracking-tight whitespace-nowrap",
-        "border-border bg-raised text-foreground/85",
-        "shadow-[0_1px_0_var(--border-subtle),0_2px_5px_-3px_color-mix(in_oklab,var(--foreground)_40%,transparent)]",
-        active &&
-          "border-primary text-primary bg-accent/60 shadow-[0_0_0_3px_color-mix(in_oklab,var(--primary)_18%,transparent)]",
+        "bg-editor text-foreground/85 shadow-sm",
+        active && "bg-selection text-primary ring-primary/35 ring-2",
       )}
     >
       {combo}
@@ -93,13 +91,9 @@ function Kbd({ combo, active }: { combo: string; active?: boolean }) {
   );
 }
 
-/** 分组小标:等宽 + 大字距 */
+/** 分区小标:与设置页分组标题同口径 */
 function GroupLabel({ children }: { children: React.ReactNode }) {
-  return (
-    <h2 className="text-muted-foreground font-mono text-[10px] tracking-[0.22em] uppercase">
-      {children}
-    </h2>
-  );
+  return <h2 className="text-muted-foreground text-[12px] font-medium">{children}</h2>;
 }
 
 export function ShortcutsWindow() {
@@ -136,116 +130,106 @@ export function ShortcutsWindow() {
   }, [capturing, settings.shortcuts, update]);
 
   return (
-    <div className="bg-background text-foreground h-screen overflow-y-auto">
-      <div className="mx-auto w-full max-w-[760px]">
-      {/* 标题带:细发丝线 + 一层极淡的主色晕,把"参考页"的调性立住 */}
-      <header className="border-border-subtle relative overflow-hidden border-b px-7 pt-7 pb-6">
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(130%_150%_at_6%_-30%,color-mix(in_oklab,var(--primary)_14%,transparent),transparent_60%)]" />
-        <div className="relative">
-          <p className="text-muted-foreground font-mono text-[10px] tracking-[0.3em] uppercase">
-            Keyboard Reference
+    <div className="bg-editor text-foreground h-screen overflow-y-auto">
+      <div className="mx-auto w-full max-w-[720px] px-8 py-8">
+        <header className="space-y-1.5 pb-1">
+          <h1 className="text-[22px] leading-7 font-semibold tracking-[-0.02em]">快捷键</h1>
+          <p className="text-muted-foreground text-[13px] leading-5">
+            手不离键 —— 点击任意键位即可重新录制
           </p>
-          <div className="mt-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h1 className="text-[26px] leading-tight font-semibold tracking-tight">快捷键</h1>
-            <span className="text-muted-foreground text-xs">
-              手不离键 —— 点击任意键位即可重新录制
-            </span>
-          </div>
-          <p className="text-muted-foreground/80 mt-2 text-[11px]">
+          <p className="text-muted-foreground/80 text-[11px] leading-4">
             ⌘ / ⌥ 对应 Windows 的 Ctrl / Alt · 文档自动保存,⌘S 可立即保存
           </p>
-        </div>
-      </header>
+        </header>
 
-      {/* 全局快捷键:可改键区 */}
-      <section className="px-7 py-6">
-        <div className="mb-3 flex items-center justify-between gap-4">
-          <GroupLabel>全局 · 可改键</GroupLabel>
-          <Button
-            size="sm"
-            variant="ghost"
-            className="text-muted-foreground hover:text-foreground h-6 gap-1.5 px-2 text-[11px]"
-            onClick={() => {
-              update({ shortcuts: { ...DEFAULT_SHORTCUTS } });
-              setCapturing(null);
-              setNotice("已恢复默认快捷键");
-            }}
-          >
-            <RotateCcw className="size-3" />
-            恢复默认
-          </Button>
-        </div>
-
-        <div className="border-border-subtle divide-border-subtle divide-y overflow-hidden rounded-xl border">
-          {SHORTCUT_ACTIONS.map((action) => (
-            <div
-              key={action}
-              className="hover:bg-hover/45 flex items-center justify-between gap-6 px-4 py-2.5 transition-colors"
+        {/* 全局快捷键:可改键区 */}
+        <section className="mt-7 space-y-2">
+          <div className="flex min-h-6 items-center justify-between gap-4 px-1">
+            <GroupLabel>全局 · 可改键</GroupLabel>
+            <Button
+              size="xs"
+              variant="ghost"
+              className="text-muted-foreground hover:text-foreground"
+              onClick={() => {
+                update({ shortcuts: { ...DEFAULT_SHORTCUTS } });
+                setCapturing(null);
+                setNotice("已恢复默认快捷键");
+              }}
             >
-              <span className="text-[13px]">{SHORTCUT_LABELS[action]}</span>
-              <button
-                type="button"
-                aria-label={`修改快捷键:${SHORTCUT_LABELS[action]}`}
-                className="focus-visible:ring-ring -m-1 rounded-lg p-1 outline-none focus-visible:ring-2"
-                onClick={() => {
-                  setNotice("");
-                  setCapturing(action);
-                }}
-              >
-                <Kbd
-                  combo={
-                    capturing === action ? "请按键…" : formatShortcut(settings.shortcuts[action])
-                  }
-                  active={capturing === action}
-                />
-              </button>
-            </div>
-          ))}
-          <div className="text-muted-foreground flex items-center justify-between gap-6 px-4 py-2.5 text-[13px]">
-            <span>关闭浮层</span>
-            <Kbd combo="Esc" />
+              <RotateCcw className="size-3" />
+              恢复默认
+            </Button>
           </div>
-        </div>
 
-        <p
-          className={cn(
-            "text-muted-foreground mt-2 min-h-4 px-1 text-[11px] transition-opacity",
-            notice ? "opacity-100" : "opacity-0",
-          )}
-        >
-          {notice || "占位"}
-        </p>
-      </section>
-
-      {/* 固定条目:点线引线的规格表 */}
-      <section className="px-7 pt-1 pb-8">
-        <GroupLabel>固定 · 应用与编辑器</GroupLabel>
-        <div className="mt-3 columns-2 gap-10 sm:[column-fill:_balance]">
-          {FIXED_GROUPS.map((g) => (
-            <div key={g.title} className="mb-6 break-inside-avoid">
-              <div className="border-border-subtle mb-1 flex items-center gap-2 border-b pb-1.5">
-                <span className="text-foreground/85 text-[13px] font-medium">{g.title}</span>
+          <div className="bg-settings-group divide-settings-separator divide-y overflow-hidden rounded-xl">
+            {SHORTCUT_ACTIONS.map((action) => (
+              <div
+                key={action}
+                className="hover:bg-settings-group-hover flex min-h-11 items-center justify-between gap-6 px-4 py-2.5 transition-colors"
+              >
+                <span className="text-[13px]">{SHORTCUT_LABELS[action]}</span>
+                <button
+                  type="button"
+                  aria-label={`修改快捷键:${SHORTCUT_LABELS[action]}`}
+                  className="focus-visible:ring-ring/40 -m-1 cursor-pointer rounded-lg p-1 outline-none focus-visible:ring-2"
+                  onClick={() => {
+                    setNotice("");
+                    setCapturing(action);
+                  }}
+                >
+                  <Kbd
+                    combo={
+                      capturing === action ? "请按键…" : formatShortcut(settings.shortcuts[action])
+                    }
+                    active={capturing === action}
+                  />
+                </button>
               </div>
-              <div>
-                {g.rows.map(([desc, combos]) => (
-                  <div
-                    key={desc}
-                    className="hover:bg-hover/35 group flex items-center gap-3 rounded-md px-1 py-[7px] transition-colors"
-                  >
-                    <span className="text-foreground/85 shrink-0 text-[13px]">{desc}</span>
-                    <span className="border-border-subtle hidden h-px flex-1 border-t border-dashed sm:block" />
-                    <span className="flex shrink-0 items-center gap-1">
-                      {combos.split(" · ").map((c) => (
-                        <Kbd key={c} combo={c} />
-                      ))}
-                    </span>
-                  </div>
-                ))}
-              </div>
+            ))}
+            <div className="flex min-h-11 items-center justify-between gap-6 px-4 py-2.5 text-[13px]">
+              <span>关闭浮层</span>
+              <Kbd combo="Esc" />
             </div>
-          ))}
-        </div>
-      </section>
+          </div>
+
+          <p
+            className={cn(
+              "text-muted-foreground/80 mt-1 min-h-4 px-1 text-[11px] transition-opacity",
+              notice ? "opacity-100" : "opacity-0",
+            )}
+          >
+            {notice || "占位"}
+          </p>
+        </section>
+
+        {/* 固定条目:与设置页同款分组列表,两列排布 */}
+        <section className="mt-7 space-y-2">
+          <div className="px-1">
+            <GroupLabel>固定 · 应用与编辑器</GroupLabel>
+          </div>
+          <div className="grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-2 sm:items-start">
+            {FIXED_GROUPS.map((g) => (
+              <div key={g.title} className="space-y-2">
+                <h3 className="text-muted-foreground px-1 text-[12px] font-medium">{g.title}</h3>
+                <div className="bg-settings-group divide-settings-separator divide-y overflow-hidden rounded-xl">
+                  {g.rows.map(([desc, combos]) => (
+                    <div
+                      key={desc}
+                      className="flex min-h-11 items-center justify-between gap-4 px-4 py-2.5"
+                    >
+                      <span className="min-w-0 text-[13px]">{desc}</span>
+                      <span className="flex shrink-0 items-center gap-1">
+                        {combos.split(" · ").map((c) => (
+                          <Kbd key={c} combo={c} />
+                        ))}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
       </div>
     </div>
   );

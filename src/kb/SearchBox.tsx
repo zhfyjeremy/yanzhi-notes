@@ -180,7 +180,7 @@ export function SearchBox({
               <button
                 type="button"
                 aria-label="清除搜索"
-                className="text-muted-foreground hover:text-foreground hover:bg-hover -mr-1 flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-md"
+                className="text-muted-foreground hover:text-foreground hover:bg-foreground/[0.06] -mr-1 flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-md"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => {
                   setQuery("");
@@ -211,10 +211,10 @@ export function SearchBox({
                   aria-label="筛选标签"
                   aria-pressed={activeTag !== null}
                   className={cn(
-                    "border-border-subtle bg-raised flex h-8 w-9 shrink-0 cursor-pointer items-center justify-center gap-0.5 rounded-lg border transition-colors",
+                    "flex h-8 w-9 shrink-0 cursor-pointer items-center justify-center gap-0.5 rounded-lg transition-colors",
                     activeTag
-                      ? "bg-selection text-primary border-primary/25"
-                      : "text-muted-foreground hover:text-foreground hover:bg-hover",
+                      ? "bg-selection text-primary"
+                      : "bg-settings-control text-muted-foreground hover:bg-settings-control-hover hover:text-foreground",
                   )}
                 >
                   <Tag className="size-3.5" />
@@ -223,7 +223,7 @@ export function SearchBox({
               </PopoverTrigger>
             </Hint>
             <PopoverContent align="end" sideOffset={6} className="w-56 p-1.5">
-              <div className="px-1.5 pt-0.5 pb-1.5 text-[11px] font-semibold tracking-[0.03em]">
+              <div className="text-muted-foreground px-1.5 pt-0.5 pb-1.5 text-[12px] font-medium">
                 筛选标签
               </div>
               <input
@@ -243,7 +243,7 @@ export function SearchBox({
                   }
                 }}
                 placeholder="搜索标签…"
-                className="border-border-subtle bg-raised mb-1 h-7 w-full rounded-md border px-2 text-xs outline-none placeholder:text-muted-foreground/60 focus:ring-1 focus:ring-ring"
+                className="bg-settings-control mb-1 h-7 w-full rounded-md px-2 text-xs outline-none placeholder:text-muted-foreground/60 focus:ring-2 focus:ring-ring/35"
               />
               <div className="max-h-56 overflow-y-auto">
                 {tagOptions.length === 0 ? (
@@ -283,7 +283,7 @@ export function SearchBox({
       </div>
       {activeTag && (
         <div className="mt-1.5 flex">
-          <span className="border-primary/25 bg-selection text-primary inline-flex max-w-full items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] leading-4">
+          <span className="bg-selection text-primary inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 text-[11px] leading-4">
             <Tag className="size-3 shrink-0" />
             <span className="truncate">#{activeTag}</span>
             <span className="text-primary/65 text-[10px] tabular-nums">

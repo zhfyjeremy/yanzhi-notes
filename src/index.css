@@ -478,7 +478,8 @@ body {
 :root[data-ui-style="flat"] .shell-panel {
   border-radius: 0 !important;
   box-shadow: none !important;
-  border-color: var(--border) !important;
+  /* 平铺分隔线改用更轻的发丝线(与设置页分组分隔同口径),避免硬线框感 */
+  border-color: var(--settings-separator) !important;
   /* 底横线统一由状态栏顶边框画,避免面板底边 + 状态栏顶边叠成 2px 双线 */
   border-bottom-width: 0 !important;
 }
@@ -487,7 +488,7 @@ body {
   margin: 0 !important;
   border-radius: 0 !important;
   box-shadow: none !important;
-  border-color: var(--border) !important;
+  border-color: var(--settings-separator) !important;
   border-width: 1px 0 0 0 !important;
   background: var(--workspace);
 }
@@ -503,17 +504,21 @@ body {
 
 :root[data-ui-style="flat"] .chrome-search:focus-within {
   background: var(--raised) !important;
-  border-color: var(--ring) !important;
-  box-shadow: none !important;
+  border-color: transparent !important;
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--ring) 35%, transparent) !important;
 }
 
 :root[data-ui-style="flat"] .chrome-tree-row {
   border-radius: var(--chrome-radius) !important;
 }
 
+:root[data-ui-style="flat"] .chrome-tree-row:not(.chrome-tree-row-active):not(.bg-selection):hover {
+  background-color: color-mix(in oklab, var(--foreground) 4%, transparent);
+}
+
 :root[data-ui-style="flat"] .chrome-tree-row-active {
-  /* 浅色底选中、不画左侧色条(既定决策);8% 主色比胶囊浮起更贴合平铺 */
-  background: color-mix(in oklab, var(--primary) 8%, transparent) !important;
+  /* 新 UI 规范:中性浅填充选中 + 主色图标,不画描边/左色条 */
+  background: color-mix(in oklab, var(--foreground) 6.5%, transparent) !important;
   outline: none;
   --tw-ring-shadow: 0 0 #0000 !important;
   --tw-ring-offset-shadow: 0 0 #0000 !important;
@@ -606,14 +611,26 @@ body {
   padding-inline: 0 !important;
 }
 
-/* 平铺标签栏:浅灰轨道托出白底激活标签 + 两侧发丝边线 + 底部主色线,方角无阴影 */
+/* 平铺标签栏:无边框胶囊分段——浅灰轨道托出白底激活标签,去掉两侧边线与底部主色线 */
 :root[data-ui-style="flat"] .chrome-tabs {
-  background: color-mix(in oklab, var(--foreground) 4.5%, var(--workspace));
-  border-bottom-color: var(--border);
+  height: 2.5rem !important;
+  align-items: center !important;
+  gap: 0.125rem !important;
+  padding: 0.375rem 0.5rem !important;
+  background: color-mix(in oklab, var(--foreground) 3.5%, var(--workspace));
+  border-bottom-color: transparent;
+}
+
+:root[data-ui-style="flat"] .chrome-tabs [role="tablist"] {
+  align-items: center !important;
+  gap: 0.125rem !important;
+  padding-bottom: 0 !important;
 }
 
 :root[data-ui-style="flat"] .chrome-tab {
-  border-radius: 0;
+  height: 1.75rem !important;
+  border-radius: var(--chrome-radius) !important;
+  border-color: transparent !important;
 }
 
 :root[data-ui-style="flat"] .chrome-tab:hover {
@@ -625,13 +642,11 @@ body {
   background-color: var(--editor);
   color: var(--primary);
   font-weight: 600;
-  box-shadow: inset 1px 0 0 var(--border), inset -1px 0 0 var(--border);
+  box-shadow: 0 1px 2px color-mix(in oklab, var(--foreground) 10%, transparent);
 }
 
 :root[data-ui-style="flat"] .chrome-tab-active::after {
-  inset-inline: 0.5rem;
-  bottom: -4px;
-  border-radius: 0;
+  display: none;
 }
 
 /* 面包屑行内后退/前进:flat 下去掉多余抬升感 */
@@ -643,11 +658,13 @@ body {
   border-radius: calc(var(--chrome-radius) - 1px) !important;
 }
 
-/* 选区气泡 / 表格·图片浮条:中等圆角 + 弱阴影 */
+/* 选区气泡 / 表格·图片浮条:无边框 + 柔和投影 */
 :root[data-ui-style="flat"] .chrome-float {
-  border-radius: var(--chrome-radius) !important;
-  box-shadow: 0 1px 0 color-mix(in oklab, var(--foreground) 8%, transparent) !important;
-  border-color: var(--border) !important;
+  border-radius: calc(var(--chrome-radius) + 2px) !important;
+  box-shadow:
+    0 8px 24px -12px color-mix(in oklab, var(--foreground) 25%, transparent),
+    0 1px 2px color-mix(in oklab, var(--foreground) 6%, transparent) !important;
+  border-color: transparent !important;
   background: var(--raised) !important;
   backdrop-filter: none !important;
 }

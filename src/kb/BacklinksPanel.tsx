@@ -55,10 +55,10 @@ export function BacklinksPanel({ rows, onOpenSource, onOpenTrash }: BacklinksPan
   const [collapsed, setCollapsed] = useState(true);
 
   return (
-    <section className="border-border-subtle flex max-h-72 shrink-0 flex-col border-t">
+    <section className="border-settings-separator flex max-h-72 shrink-0 flex-col border-t">
       <header className="flex h-10 shrink-0 items-center gap-1 px-3">
         <button
-          className="text-muted-foreground hover:text-foreground flex cursor-pointer items-center gap-1 rounded-md px-1 py-0.5 text-[11px] font-semibold tracking-[0.03em]"
+          className="text-muted-foreground hover:text-foreground flex cursor-pointer items-center gap-1 rounded-md px-1 py-0.5 text-[12px] font-medium"
           onClick={() => setCollapsed((v) => !v)}
         >
           {collapsed ? (
@@ -69,7 +69,7 @@ export function BacklinksPanel({ rows, onOpenSource, onOpenTrash }: BacklinksPan
           反向链接
         </button>
         {rows.length > 0 && (
-          <span className="bg-selection text-primary ring-primary/15 rounded-full px-1.5 text-[10px] leading-4 ring-1">
+          <span className="bg-foreground/[0.06] text-muted-foreground rounded-full px-1.5 text-[10px] leading-4 tabular-nums">
             {rows.length}
           </span>
         )}
@@ -77,7 +77,7 @@ export function BacklinksPanel({ rows, onOpenSource, onOpenTrash }: BacklinksPan
       {!collapsed && (
         <div className="max-h-60 min-h-0 flex-1 space-y-1.5 overflow-y-auto px-2 pb-2">
           {rows.length === 0 ? (
-            <div className="text-muted-foreground mx-1 rounded-lg border border-dashed border-border-subtle px-3 py-5 text-center">
+            <div className="text-muted-foreground bg-settings-group mx-1 rounded-lg px-3 py-5 text-center">
               <FileText className="mx-auto mb-1.5 size-4 opacity-55" />
               <p className="text-xs">暂无文档引用本文档</p>
             </div>
@@ -89,15 +89,13 @@ export function BacklinksPanel({ rows, onOpenSource, onOpenTrash }: BacklinksPan
                 aria-label={r.deleted ? `打开回收站查看已删除来源 ${r.source}` : `打开来源文档 ${r.source}`}
                 onClick={() => (r.deleted ? onOpenTrash() : onOpenSource(r.source))}
                 className={cn(
-                  "group border-border-subtle bg-raised/55 hover:border-primary/25 hover:bg-raised flex w-full cursor-pointer flex-col gap-2 rounded-lg border p-2 text-left transition-colors",
-                  r.deleted
-                    ? "border-dashed opacity-70"
-                    : "shadow-[0_1px_0_color-mix(in_oklab,var(--workspace)_35%,transparent)]",
+                  "group bg-settings-group hover:bg-settings-group-hover flex w-full cursor-pointer flex-col gap-2 rounded-lg p-2.5 text-left transition-colors",
+                  r.deleted && "opacity-70",
                 )}
                 title={r.deleted ? `「${r.source}」已移入回收站` : r.source}
               >
                 <span className="flex min-w-0 items-center gap-1.5">
-                  <span className="bg-selection text-primary flex size-5 shrink-0 items-center justify-center rounded-md">
+                  <span className="bg-editor text-muted-foreground group-hover:text-primary flex size-5 shrink-0 items-center justify-center rounded-md transition-colors">
                     {r.deleted ? <Trash2 className="size-3" /> : <FileText className="size-3" />}
                   </span>
                   <span className="text-foreground/90 min-w-0 flex-1 truncate text-xs leading-4 font-medium">
@@ -117,7 +115,7 @@ export function BacklinksPanel({ rows, onOpenSource, onOpenTrash }: BacklinksPan
                   )}
                   {r.deleted && <span className="text-destructive ml-auto shrink-0">已删除</span>}
                 </span>
-                <span className="border-primary/25 bg-hover/45 text-muted-foreground ml-2 rounded-r-md border-l-2 py-1 pr-2 pl-2">
+                <span className="border-primary/30 bg-foreground/[0.04] text-muted-foreground ml-1 rounded-r-md border-l-2 py-1 pr-2 pl-2">
                   <Snippet text={r.snippet} />
                 </span>
               </button>

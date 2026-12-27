@@ -1027,7 +1027,7 @@ export function SettingsPage({
 
           {tab === "appearance" && (
             <div className="flex gap-6">
-              <nav aria-label="外观分区" className="w-16 shrink-0">
+              <nav aria-label="外观分区" className="w-[4.5rem] shrink-0">
                 <div className="sticky top-8 flex flex-col gap-0.5">
                   {APPEARANCE_SECTIONS.map(({ id, label }) => (
                     <button
@@ -1035,7 +1035,7 @@ export function SettingsPage({
                       type="button"
                       aria-current={appearanceActive === id}
                       className={cn(
-                        "flex h-7 cursor-pointer items-center rounded-md px-2 text-left text-xs transition-colors",
+                        "flex h-7 cursor-pointer items-center rounded-md px-2 text-left text-xs whitespace-nowrap transition-colors",
                         appearanceActive === id
                           ? "bg-foreground/[0.06] text-foreground font-medium"
                           : "text-muted-foreground hover:text-foreground hover:bg-foreground/[0.04]",

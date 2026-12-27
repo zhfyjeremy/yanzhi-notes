@@ -98,7 +98,7 @@ export function TagsPanel({
       type="button"
       aria-label="添加标签"
       className={cn(
-        "text-muted-foreground hover:text-foreground hover:bg-hover flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md",
+        "text-muted-foreground hover:text-foreground hover:bg-foreground/[0.05] flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors",
         className,
       )}
       onClick={() => setOpen(true)}
@@ -108,11 +108,11 @@ export function TagsPanel({
   );
 
   return (
-    <section className="border-border-subtle flex shrink-0 flex-col border-b">
+    <section className="border-settings-separator flex shrink-0 flex-col border-b">
       <Popover open={open} onOpenChange={setOpen}>
         <header className="flex h-10 shrink-0 items-center gap-1 px-3">
           <button
-            className="text-muted-foreground hover:text-foreground flex cursor-pointer items-center gap-1 rounded-md px-1 py-0.5 text-[11px] font-semibold tracking-[0.03em]"
+            className="text-muted-foreground hover:text-foreground flex cursor-pointer items-center gap-1 rounded-md px-1 py-0.5 text-[12px] font-medium"
             onClick={() => setCollapsed((v) => !v)}
           >
             {collapsed ? (
@@ -123,7 +123,7 @@ export function TagsPanel({
             标签
           </button>
           {tags.length > 0 && (
-            <span className="bg-selection text-primary ring-primary/15 rounded-full px-1.5 text-[10px] leading-4 ring-1">
+            <span className="bg-foreground/[0.06] text-muted-foreground rounded-full px-1.5 text-[10px] leading-4 tabular-nums">
               {tags.length}
             </span>
           )}
@@ -140,10 +140,10 @@ export function TagsPanel({
                 <span
                   key={tag}
                   className={cn(
-                    "inline-flex max-w-full items-center rounded-full border py-0.5 pr-0.5 pl-2 text-[11px] leading-4",
+                    "inline-flex max-w-full items-center rounded-full py-0.5 pr-0.5 pl-2 text-[11px] leading-4 transition-colors",
                     active
-                      ? "border-primary/35 bg-selection text-primary"
-                      : "border-border-subtle bg-raised/60 text-foreground/80 hover:border-primary/30",
+                      ? "bg-selection text-primary"
+                      : "bg-settings-control text-foreground/80 hover:bg-settings-control-hover",
                   )}
                 >
                   <button
@@ -155,7 +155,7 @@ export function TagsPanel({
                   </button>
                   <button
                     aria-label={`移除标签 ${tag}`}
-                    className="text-muted-foreground hover:bg-hover hover:text-foreground ml-0.5 flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full"
+                    className="text-muted-foreground hover:bg-foreground/10 hover:text-foreground ml-0.5 flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full"
                     title="移除标签"
                     onClick={() => onRemove(tag)}
                   >
@@ -165,17 +165,13 @@ export function TagsPanel({
               );
             })}
             <PopoverAnchor asChild>
-              {addTrigger(
-                "size-6 rounded-full border border-dashed border-border-subtle hover:border-primary/30",
-              )}
+              {addTrigger("bg-settings-control hover:bg-settings-control-hover size-6 rounded-full")}
             </PopoverAnchor>
           </div>
         )}
 
         <PopoverContent align="end" sideOffset={6} className="w-64 gap-0 p-2">
-          <div className="text-muted-foreground mb-1.5 px-1 text-[11px] font-semibold tracking-[0.03em]">
-            添加标签
-          </div>
+          <div className="text-muted-foreground mb-1.5 px-1 text-[12px] font-medium">添加标签</div>
           <input
             ref={inputRef}
             value={query}
@@ -193,7 +189,7 @@ export function TagsPanel({
               }
             }}
             placeholder="搜索或新建标签…"
-            className="border-border-subtle bg-raised mb-1 h-8 w-full rounded-md border px-2 text-xs outline-none placeholder:text-muted-foreground/60 focus:ring-1 focus:ring-ring"
+            className="bg-settings-control mb-1 h-8 w-full rounded-md px-2 text-xs outline-none placeholder:text-muted-foreground/60 focus:ring-2 focus:ring-ring/35"
           />
           <div className="max-h-56 overflow-y-auto">
             {optionCount === 0 ? (
@@ -226,7 +222,7 @@ export function TagsPanel({
                   <button
                     type="button"
                     className={cn(
-                      "border-border-subtle mt-1 flex h-8 w-full cursor-pointer items-center gap-2 rounded-md border border-dashed px-2 text-left text-xs",
+                      "mt-1 flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-xs",
                       activeIndex === matches.length ? "bg-selection" : "hover:bg-hover",
                     )}
                     onMouseEnter={() => setActiveIndex(matches.length)}
