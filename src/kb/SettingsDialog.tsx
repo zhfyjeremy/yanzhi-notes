@@ -35,8 +35,6 @@ const VALID: SettingsTab[] = [
   "image",
   "search",
   "ai",
-  "changelog",
-  "about",
 ];
 
 export function SettingsDialog({

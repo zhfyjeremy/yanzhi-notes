@@ -4,6 +4,8 @@ import App from "./App";
 import { HelpDocsWindow } from "./HelpDocsWindow";
 import { SettingsWindow } from "./kb/SettingsWindow";
 import { ShortcutsWindow } from "./ShortcutsWindow";
+import { ChangelogWindow } from "./kb/ChangelogWindow";
+import { AboutWindow } from "./kb/AboutWindow";
 import "./index.css";
 
 // 开发模式保留 WebView 原生右键菜单(便于 Reload / DevTools),生产禁止默认菜单。
@@ -31,6 +33,10 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
       <ShortcutsWindow />
     ) : hash.startsWith("#/help") ? (
       <HelpDocsWindow />
+    ) : hash.startsWith("#/changelog") ? (
+      <ChangelogWindow />
+    ) : hash.startsWith("#/about") ? (
+      <AboutWindow />
     ) : hash.startsWith("#/graph") ? (
       <Suspense fallback={null}>
         <GraphWindow />

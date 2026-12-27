@@ -5,6 +5,7 @@ import {
   Bold,
   ClipboardCopy,
   ClipboardPaste,
+  ClipboardType,
   Code,
   Code2,
   FileCode,
@@ -100,6 +101,39 @@ async function readClipboardText(): Promise<string | null> {
     console.warn("[clipboard] readText failed:", err);
     return null;
   }
+}
+
+/** 读剪贴板 HTML(tauri 走原生命令,浏览器走 navigator.clipboard.read) */
+async function readClipboardHtml(): Promise<string | null> {
+  try {
+    if (isTauriEnv()) {
+      const { invoke } = await import("@tauri-apps/api/core");
+      return await invoke<string | null>("read_clipboard_html");
+    }
+    if (typeof navigator !== "undefined" && typeof navigator.clipboard?.read === "function") {
+      const items = await navigator.clipboard.read();
+      for (const item of items) {
+        if (!item.types.includes("text/html")) continue;
+        const html = await (await item.getType("text/html")).text();
+        if (html.trim()) return html;
+      }
+    }
+  } catch (err) {
+    console.warn("[clipboard] readHtml failed:", err);
+  }
+  return null;
+}
+
+/** 合成 paste 事件:让 wiki 链接粘贴等 handlePaste 逻辑在菜单粘贴时也能读到纯文本 */
+function pasteEventWithText(text: string): ClipboardEvent {
+  const event = new Event("paste", { cancelable: true });
+  Object.defineProperty(event, "clipboardData", {
+    value: {
+      getData: (type: string) => (type === "text/plain" || type === "Text" ? text : ""),
+      files: [] as unknown as FileList,
+    },
+  });
+  return event as unknown as ClipboardEvent;
 }
 
 /** 范围 HTML(富文本复制用;空范围给全文) */
@@ -253,6 +287,19 @@ export function EditorContextMenu({
     act().deleteSelection().run();
   };
 
+  const pasteNormal = async () => {
+    // 走 ProseMirror 的 paste 管线:保留剪贴板里的格式,并经过 transformPastedHTML 清洗
+    const html = await readClipboardHtml();
+    if (html) {
+      act().run();
+      if (editor.view.pasteHTML(html, pasteEventWithText(""))) return;
+    }
+    const text = await readClipboardText();
+    if (!text) return;
+    act().run();
+    editor.view.pasteText(text, pasteEventWithText(text));
+  };
+
   const pasteAsPlain = async () => {
     const text = await readClipboardText();
     if (!text) return;
@@ -302,8 +349,12 @@ export function EditorContextMenu({
           <Scissors />
           剪切
         </ContextMenuItem>
-        <ContextMenuItem onSelect={() => void pasteAsPlain()}>
+        <ContextMenuItem onSelect={() => void pasteNormal()}>
           <ClipboardPaste />
+          粘贴
+        </ContextMenuItem>
+        <ContextMenuItem onSelect={() => void pasteAsPlain()}>
+          <ClipboardType />
           粘贴为纯文本
         </ContextMenuItem>
 

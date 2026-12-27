@@ -22,6 +22,8 @@ tauri = { version = "2", features = ["protocol-asset", "tray-icon", "unstable"] 
 tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-clipboard-manager = "2"
+# 右键「粘贴」需读取剪贴板 HTML(插件只暴露 readText)
+arboard = { version = "3", default-features = false }
 tauri-plugin-window-state = "2"
 notify = "8"
 serde = { version = "1", features = ["derive"] }

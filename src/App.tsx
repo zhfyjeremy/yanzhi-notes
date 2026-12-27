@@ -596,6 +596,17 @@ function App() {
     }
   }, []);
 
+  // 更新日志 / 关于:独立辅助窗(不放进设置);浏览器 dev 回退新标签页
+  const openInfoWindow = useCallback((label: "about" | "changelog") => {
+    if (isTauriEnv()) {
+      void import("@tauri-apps/api/core").then(({ invoke }) =>
+        invoke("open_aux_window", { label, tab: null }).catch((e) => console.error(e)),
+      );
+    } else {
+      window.open(`${window.location.pathname}#/${label}`, "_blank", "width=700,height=680");
+    }
+  }, []);
+
   const promptAiSetup = useCallback(() => setAiSetupPromptOpen(true), []);
 
   // 双链建议只认知识库文档名;列表在树加载后写入 ref,避免 useAiSession 早于 wikiDocRefs
@@ -1320,7 +1331,9 @@ function App() {
       } else if (action === "settings") {
         openSettings();
       } else if (action === "about") {
-        openSettings("about");
+        openInfoWindow("about");
+      } else if (action === "changelog") {
+        openInfoWindow("changelog");
       } else if (action === "help-keys") {
         if (isTauriEnv()) {
           void import("@tauri-apps/api/core").then(({ invoke }) =>

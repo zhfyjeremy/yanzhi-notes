@@ -5992,6 +5992,7 @@ checksum = "ea6fc2961e4ef194dcbfe56bb845534d0dc8098940c7e5c012a258bfec6701bd"
 name = "yanzhi-notes"
 version = "0.1.0"
 dependencies = [
+ "arboard",
  "block2",
  "dunce",
  "keyring",

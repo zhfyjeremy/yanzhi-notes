@@ -19,8 +19,6 @@ const VALID_TABS: SettingsTab[] = [
   "image",
   "search",
   "ai",
-  "changelog",
-  "about",
 ];
 
 export function SettingsWindow({ initialTab }: { initialTab: string }) {

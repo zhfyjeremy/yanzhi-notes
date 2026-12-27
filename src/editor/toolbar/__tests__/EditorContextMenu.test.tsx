@@ -194,4 +194,74 @@ describe("EditorContextMenu 三级菜单", () => {
     expect(findTrigger("语气")).toBeUndefined();
     expect(findTrigger("插入")).toBeDefined();
   });
+
+  it("右键「粘贴」保留剪贴板 HTML 格式", async () => {
+    const editor = new Editor({
+      element: editorHost,
+      extensions: [StarterKit],
+      content: "<p>hello</p>",
+    });
+    editors.push(editor);
+    editor.commands.setTextSelection({ from: 6, to: 6 });
+    editor.view.posAtCoords = () => ({ pos: 6, inside: 0 });
+
+    const originalClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        read: async () => [
+          {
+            types: ["text/html", "text/plain"],
+            getType: async (type: string) =>
+              new Blob(
+                [type === "text/html" ? "<p><strong>加粗</strong> <em>斜体</em></p>" : "加粗 斜体"],
+                { type },
+              ),
+          },
+        ],
+        readText: async () => "加粗 斜体",
+      },
+    });
+
+    try {
+      const root = createRoot(container);
+      roots.push(root);
+      await act(async () => {
+        root.render(
+          createElement(EditorContextMenu, {
+            editor,
+            aiReady: false,
+            children: createElement("div", { "data-testid": "editor-surface" }),
+          }),
+        );
+        await Promise.resolve();
+      });
+
+      await act(async () => {
+        container
+          .querySelector<HTMLElement>('[data-testid="editor-surface"]')!
+          .dispatchEvent(
+            new MouseEvent("contextmenu", {
+              bubbles: true,
+              cancelable: true,
+              button: 2,
+              clientX: 10,
+              clientY: 10,
+            }),
+          );
+        await Promise.resolve();
+      });
+
+      await act(async () => {
+        findItem("粘贴")!.click();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+
+      expect(editor.getHTML()).toContain("<strong>加粗</strong>");
+      expect(editor.getHTML()).toContain("<em>斜体</em>");
+    } finally {
+      if (originalClipboard) Object.defineProperty(navigator, "clipboard", originalClipboard);
+      else delete (navigator as unknown as { clipboard?: unknown }).clipboard;
+    }
+  });
 });

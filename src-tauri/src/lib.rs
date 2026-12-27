@@ -119,6 +119,28 @@ fn hide_main_window(app: tauri::AppHandle) -> Result<(), String> {
     }
 }
 
+/// Windows CF_HTML 可能带 `Version:...` 头与 StartFragment/EndFragment 标记,只取片段
+fn strip_cf_html(raw: &str) -> String {
+    if let Some(start) = raw.find("<!--StartFragment-->") {
+        let from = start + "<!--StartFragment-->".len();
+        if let Some(end) = raw[from..].find("<!--EndFragment-->") {
+            return raw[from..from + end].to_string();
+        }
+    }
+    raw.to_string()
+}
+
+/// 读取剪贴板 HTML(右键「粘贴」保留格式用);剪贴板没有 HTML 时返回 None
+#[tauri::command]
+fn read_clipboard_html() -> Result<Option<String>, String> {
+    let mut clipboard = arboard::Clipboard::new().map_err(|e| e.to_string())?;
+    match clipboard.get().html() {
+        Ok(html) if !html.trim().is_empty() => Ok(Some(strip_cf_html(&html))),
+        Ok(_) | Err(arboard::Error::ContentNotAvailable) => Ok(None),
+        Err(err) => Err(err.to_string()),
+    }
+}
+
 /// 前端冲刷/确认完成后真正退出(武装 QuitArmed,避免 ExitRequested 再拦一次)
 #[tauri::command]
 fn quit_app(app: tauri::AppHandle) {
@@ -649,11 +671,21 @@ fn build_app_menu(app: &tauri::AppHandle) -> tauri::Result<()> {
         .item(&help_markdown)
         .submenu_native_icon(NativeIcon::Bookmarks)
         .build()?;
+    let help_changelog = IconMenuItem::with_id_and_native_icon(
+        app,
+        "yz_help_changelog",
+        "更新日志",
+        true,
+        Some(NativeIcon::ListView),
+        None::<&str>,
+    )?;
     #[cfg(not(target_os = "macos"))]
     let help_menu = SubmenuBuilder::new(app, "帮助")
         .item(&help_keys)
         .separator()
         .item(&help_docs)
+        .separator()
+        .item(&help_changelog)
         .separator()
         .item(&MenuItem::with_id(
             app,
@@ -668,6 +700,8 @@ fn build_app_menu(app: &tauri::AppHandle) -> tauri::Result<()> {
         .item(&help_keys)
         .separator()
         .item(&help_docs)
+        .separator()
+        .item(&help_changelog)
         .build()?;
 
     #[cfg(target_os = "macos")]
@@ -755,12 +789,14 @@ async fn open_aux_window(
     if focus_existing(&app, &label, &tab) {
         return Ok(());
     }
-    let (title, w, h, resizable) = match label.as_str() {
+    let (title, w, h, resizable, min_w, min_h) = match label.as_str() {
         // 快捷键说明:规格表布局(标题带 + 可改键卡片 + 双列固定条目),加宽并允许用户调整
-        "shortcuts" => ("快捷键说明", 800.0, 780.0, true),
-        "help" => ("使用文档", 820.0, 620.0, true),
-        "graph" => ("文档图谱", 1080.0, 760.0, true),
-        _ => ("设置", 780.0, 560.0, true),
+        "shortcuts" => ("快捷键说明", 800.0, 780.0, true, 680.0, 500.0),
+        "help" => ("使用文档", 820.0, 620.0, true, 680.0, 500.0),
+        "graph" => ("文档图谱", 1080.0, 760.0, true, 680.0, 500.0),
+        "changelog" => ("更新日志", 680.0, 660.0, true, 540.0, 460.0),
+        "about" => ("关于砚知", 560.0, 640.0, true, 460.0, 540.0),
+        _ => ("设置", 780.0, 560.0, true, 680.0, 500.0),
     };
     // 设置/快捷键 = 偏好窗:挂主窗 owner/parent,始终压在主窗之上,随主窗最小化;
     // 帮助/图谱 = 工作窗:可与主窗并排,不强制父子层级。
@@ -778,7 +814,7 @@ async fn open_aux_window(
         // (设置/帮助/图谱不需要「文件/编辑…」);macOS 菜单在系统栏,remove_menu 无效可跳过
         .visible(false);
     if resizable {
-        builder = builder.min_inner_size(680.0, 500.0);
+        builder = builder.min_inner_size(min_w, min_h);
     }
     if owned_by_main {
         if let Some(main) = app.get_webview_window("main") {
@@ -1044,6 +1080,8 @@ pub fn run() {
                 serde_json::json!({ "action": "help-doc", "doc": "quick-start" })
             } else if id == "yz_help_markdown" {
                 serde_json::json!({ "action": "help-doc", "doc": "markdown" })
+            } else if id == "yz_help_changelog" {
+                serde_json::json!({ "action": "changelog" })
             } else if id == "yz_graph" {
                 serde_json::json!({ "action": "graph" })
             } else if id == "yz_view_panel"
@@ -1101,6 +1139,7 @@ pub fn run() {
             set_close_to_tray,
             show_main_window,
             hide_main_window,
+            read_clipboard_html,
             quit_app,
             kb::pick_folder,
             kb::create_kb,
