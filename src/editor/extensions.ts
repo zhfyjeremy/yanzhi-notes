@@ -22,6 +22,7 @@ import { AiSelectionHighlight } from "./extensions/ai-selection-highlight";
 import { MenuSelectionHighlight } from "./extensions/menu-selection-highlight";
 import { DeleteAxisHighlight } from "./extensions/delete-axis-highlight";
 import { HeadingShortcuts } from "./extensions/heading-shortcuts";
+import { InlineCodeEnter } from "./extensions/inline-code";
 import { yzAutolinkPlugin, yzPasteLinkPlugin } from "./extensions/autolink";
 import { TableImeCaret } from "./extensions/table-ime-caret";
 import { YzTable, YzTableRow, YzTableView } from "./extensions/table-resize";
@@ -237,6 +238,7 @@ export const baseExtensions = [
     italic: false,
     undoRedo: { depth: 100, newGroupDelay: 500 },
   }),
+  InlineCodeEnter,
   ItalicAsteriskOnly,
   HeadingShortcuts,
   DeleteEmptyFirstBlock,

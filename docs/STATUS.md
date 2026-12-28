@@ -4,6 +4,8 @@
 
 ## 现状一句话
 
+> 2026-12-28:修复行内代码「先敲两个反引号 → 回退光标填内容 → 光标移到闭合反引号右侧按回车」不生效:新增 `InlineCodeEnter` 扩展(`src/editor/extensions/inline-code.ts`,priority 200 先于标题 Enter 绑定),在 Enter 时把光标前完整的 `` `…` `` 归一为 code mark 并清 storedMarks,再走核心 Enter 顺序拆行(列表/引用/标题容器内行为不变);新增 `inline-code-enter.test.ts` 4 用例(行尾/行中/普通文本/空反引号);同步在 `CodeBlockCard` 的 Enter 兜底:输入 ``` 或 ```lang 后直接回车转成对应代码块(保留父级三连回车退出与代码块内换行),新增 `code-fence-enter.test.ts` 3 用例;相关 15 测试与 `pnpm build` 通过。
+
 > 2026-12-28:设置其余分类统一审查与收口(`SettingsPage.tsx`、`AiSettingsPanel.tsx`):编辑器页由 5 个分区(4 个单行开关/滑条)收敛为「代码块主题 / 编辑偏好」2 个分区,各行说明下移到行内 hint;导出页「Word 代码块配色」由 Pandoc 分区移入「Word 导出」(原「Word 模板」)分区,与当前模板/reference doc 同组;AI 页统一三套打架的步骤编号——进度胶囊改为「1. Key / 2. 模型 / 3. 测试」、状态卡「第 3 步 · 测试连接」与 Field 编号 1 连接账号 / 2 选择模型对齐,Row/Field 行距与字重拉齐全局设置规范;顺手修正存储页缩进与图片页标点。存储/图片/搜索三页结构合理未动。`settings.test.ts` 25/25、`tsc` 与六页浏览器走查通过;纯顺序/文案微调不写 changelog。
 
 > 2026-12-28:设置「通用」页收敛(`SettingsPage.tsx`):「启动」与「关闭与后台」合并为「启动与退出」一个无边框分组面(两行语义单选 + 开关行发丝线分隔,`OptionCards` 新增 `embedded` 模式),关闭说明拆到分区 hint 与开关行 hint 各一句、不再把全局自动保存提示挂在后台开关下;侧栏「通用」图标 `SlidersHorizontal` → `Settings` 齿轮。纯文案与布局微调不写 changelog,`tsc` 与浏览器截图走查通过。

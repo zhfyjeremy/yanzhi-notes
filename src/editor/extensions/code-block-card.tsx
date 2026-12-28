@@ -545,8 +545,36 @@ export const CodeBlockCard = CodeBlock.extend({
   },
 
   addKeyboardShortcuts() {
+    const parent = this.parent?.() ?? {};
     return {
-      ...this.parent?.(),
+      ...parent,
+
+      // 输入 ``` 或 ```lang 后直接按回车:补一次围栏归一,转成代码块(输入规则只在敲空格时生效)
+      Enter: (props) => {
+        const { state } = this.editor;
+        const { selection } = state;
+        if (selection.empty) {
+          const { $from } = selection;
+          if (!$from.parent.type.spec.code) {
+            const text = $from.parent.textContent;
+            const match = /^(?:```|~~~)([a-zA-Z0-9+#._-]*)$/.exec(text);
+            if (match && $from.parentOffset === text.length) {
+              const before = $from.before();
+              const after = $from.after();
+              const tr = state.tr.replaceWith(
+                before,
+                after,
+                this.type.create({ language: match[1] || null }),
+              );
+              tr.setSelection(TextSelection.create(tr.doc, before + 1));
+              this.editor.view.dispatch(tr);
+              return true;
+            }
+          }
+        }
+        // 未命中围栏归一:交还父级 Enter(代码块三连回车退出等),再交给核心 keymap
+        return typeof parent.Enter === "function" ? parent.Enter(props) : false;
+      },
 
       // 光标在代码块内时 Cmd/Ctrl+A 只选代码内容,不让全局全选打断当前编辑语境。
       "Mod-a": () => {
