@@ -100,7 +100,7 @@ const accentVars = (
     pFg?: string;
     /** 浅色正文链接色(保 WCAG AA);不传 = 主色明度 -6 */
     linkLight?: string;
-    /** 深色正文链接色(比深色主色亮一档);不传 = 沿用浅色链接值 */
+    /** 深色正文链接色(比深色主色亮一档);传入即覆盖浅色链接值 */
     linkDark?: string;
   },
 ) => {
@@ -111,7 +111,7 @@ const accentVars = (
     "--ring": `hsl(${h} ${pS}% ${pL}%)`,
     "--accent": `hsl(${h} ${aS}% ${aL}%)`,
     "--accent-foreground": `hsl(${h} ${pS}% ${fL}%)`,
-    "--link": linkLight,
+    "--link": opts?.linkDark ?? linkLight,
   };
 };
 
@@ -119,16 +119,16 @@ export const ACCENT_PRESETS: AccentPreset[] = [
   {
     id: "green",
     name: "苔绿",
-    swatch: "hsl(152 62% 36%)",
-    light: accentVars(152, 62, 36, 45, 94, 28),
-    dark: accentVars(152, 58, 50, 25, 18, 76, { linkDark: "hsl(152 58% 58%)" }),
+    swatch: "hsl(154 46% 40%)",
+    light: accentVars(154, 46, 40, 45, 94, 28),
+    dark: accentVars(154, 50, 52, 25, 18, 76, { linkDark: "hsl(154 50% 60%)" }),
   },
   {
     id: "teal",
     name: "黛青",
-    swatch: "hsl(187 72% 34%)",
-    light: accentVars(187, 72, 34, 50, 93, 28),
-    dark: accentVars(187, 65, 52, 28, 18, 76, { linkDark: "hsl(187 65% 60%)" }),
+    swatch: "hsl(187 56% 40%)",
+    light: accentVars(187, 56, 40, 50, 93, 28),
+    dark: accentVars(187, 54, 54, 28, 18, 76, { linkDark: "hsl(187 54% 62%)" }),
   },
   {
     id: "blue",
@@ -182,15 +182,15 @@ export const ACCENT_PRESETS: AccentPreset[] = [
   {
     id: "orange",
     name: "暖橙",
-    swatch: "hsl(27 92% 46%)",
-    light: accentVars(27, 92, 46, 80, 95, 34),
-    dark: accentVars(27, 88, 58, 35, 22, 78, { linkDark: "hsl(27 88% 64%)" }),
+    swatch: "hsl(20 92% 48%)",
+    light: accentVars(20, 92, 48, 80, 95, 34),
+    dark: accentVars(20, 88, 60, 35, 22, 78, { linkDark: "hsl(20 88% 66%)" }),
   },
   {
     id: "amber",
     name: "琥珀",
     swatch: "hsl(38 86% 42%)",
-    light: accentVars(38, 86, 42, 70, 95, 30),
+    light: accentVars(38, 86, 42, 70, 95, 30, { linkLight: "hsl(38 86% 34%)" }),
     dark: accentVars(38, 90, 60, 40, 22, 76, { pFg: "hsl(0 0% 12%)", linkDark: "hsl(38 90% 66%)" }),
   },
   {
@@ -263,7 +263,7 @@ export const DESK_PRESETS: DeskPreset[] = [
       workspace: "hsl(38 16% 92%)",
       sidebar: "hsl(38 14% 95%)",
       hover: "hsl(38 14% 88%)",
-      editor: "hsl(40 40% 99.5%)",
+      editor: "hsl(40 32% 98%)",
       codeBg: "hsl(36 18% 95%)",
     },
     dark: {
@@ -282,7 +282,7 @@ export const DESK_PRESETS: DeskPreset[] = [
       workspace: "hsl(210 16% 92%)",
       sidebar: "hsl(210 12% 95%)",
       hover: "hsl(210 12% 87%)",
-      editor: "hsl(210 25% 99.5%)",
+      editor: "hsl(205 18% 98.5%)",
       codeBg: "hsl(210 18% 95%)",
     },
     dark: {
@@ -296,20 +296,20 @@ export const DESK_PRESETS: DeskPreset[] = [
   {
     id: "stone",
     name: "冷石",
-    swatch: "hsl(220 8% 91%)",
+    swatch: "hsl(220 2% 91%)",
     light: {
-      workspace: "hsl(220 8% 91%)",
-      sidebar: "hsl(220 6% 94%)",
-      hover: "hsl(220 6% 86%)",
-      editor: "hsl(220 15% 99.5%)",
-      codeBg: "hsl(220 8% 94.5%)",
+      workspace: "hsl(220 2% 91%)",
+      sidebar: "hsl(220 2% 94%)",
+      hover: "hsl(220 2% 86%)",
+      editor: "hsl(220 8% 98.5%)",
+      codeBg: "hsl(220 2% 94.5%)",
     },
     dark: {
-      workspace: "hsl(220 8% 6.5%)",
-      sidebar: "hsl(220 7% 9%)",
-      hover: "hsl(220 6% 15%)",
-      editor: "hsl(220 7% 11.5%)",
-      codeBg: "hsl(220 6% 15%)",
+      workspace: "hsl(220 2% 6.5%)",
+      sidebar: "hsl(220 2% 9%)",
+      hover: "hsl(220 2% 15%)",
+      editor: "hsl(220 3% 11.5%)",
+      codeBg: "hsl(220 2% 15%)",
     },
   },
   {
@@ -320,7 +320,7 @@ export const DESK_PRESETS: DeskPreset[] = [
       workspace: "hsl(150 10% 92%)",
       sidebar: "hsl(150 8% 95%)",
       hover: "hsl(150 8% 87%)",
-      editor: "hsl(90 20% 99.5%)",
+      editor: "hsl(95 16% 98%)",
       codeBg: "hsl(150 10% 95%)",
     },
     dark: {
@@ -334,13 +334,13 @@ export const DESK_PRESETS: DeskPreset[] = [
   {
     id: "ink",
     name: "墨台",
-    swatch: "hsl(30 8% 86%)",
+    swatch: "hsl(30 8% 84%)",
     light: {
-      workspace: "hsl(30 8% 86%)",
-      sidebar: "hsl(30 7% 90%)",
-      hover: "hsl(30 7% 80%)",
-      editor: "hsl(40 35% 99.5%)",
-      codeBg: "hsl(30 8% 93%)",
+      workspace: "hsl(30 8% 84%)",
+      sidebar: "hsl(30 7% 88%)",
+      hover: "hsl(30 7% 79%)",
+      editor: "hsl(36 22% 97%)",
+      codeBg: "hsl(30 8% 91%)",
     },
     dark: {
       workspace: "hsl(24 10% 5%)",
@@ -736,16 +736,10 @@ export function applyTheme(
     root.style.setProperty(k, v);
   }
   const desk = deskPresetOf(s.desk)[dark ? "dark" : "light"];
-  // 平铺:台面与侧栏同层;卡片:侧栏略抬、台面略沉
-  if (s.uiStyle === "flat") {
-    root.style.setProperty("--workspace", desk.workspace);
-    root.style.setProperty("--sidebar", desk.workspace);
-    root.style.setProperty("--editor", desk.editor);
-  } else {
-    root.style.setProperty("--workspace", desk.workspace);
-    root.style.setProperty("--sidebar", desk.sidebar);
-    root.style.removeProperty("--editor");
-  }
+  // 平铺:台面与侧栏同层;卡片:侧栏略抬、台面略沉;两种风格下编辑纸色都随台面预设成套变化
+  root.style.setProperty("--workspace", desk.workspace);
+  root.style.setProperty("--sidebar", s.uiStyle === "flat" ? desk.workspace : desk.sidebar);
+  root.style.setProperty("--editor", desk.editor);
   root.style.setProperty("--surface-hover", desk.hover);
   root.style.setProperty("--code-desk-bg", desk.codeBg);
   root.style.setProperty("--editor-font-family", READER_FONT_STACKS[s.readerFont]);

@@ -11,7 +11,7 @@ import {
   PenLine,
   Plus,
   Search,
-  SlidersHorizontal,
+  Settings,
   Sparkles,
   Sun,
   Trash2,
@@ -59,7 +59,7 @@ export type SettingsTab =
   | "ai";
 
 const TABS: { id: SettingsTab; label: string; icon: typeof Palette }[] = [
-  { id: "general", label: "通用", icon: SlidersHorizontal },
+  { id: "general", label: "通用", icon: Settings },
   { id: "templates", label: "模板", icon: LayoutTemplate },
   { id: "appearance", label: "外观", icon: Palette },
   { id: "editor", label: "编辑器", icon: PenLine },
@@ -77,9 +77,9 @@ const NAV_GROUPS: { title: string; tabs: SettingsTab[] }[] = [
 ];
 
 const PAGE_META: Record<SettingsTab, { title: string; description: string }> = {
-  general: { title: "通用", description: "控制启动方式、关闭是否进后台,并查看应用数据的存放边界。" },
+  general: { title: "通用", description: "控制启动与关闭窗口的行为,并查看应用数据的存放边界。" },
   templates: { title: "模板", description: "管理当前知识库的文档模板,模板仍是标准 Markdown 文件。" },
-  appearance: { title: "外观", description: "调整界面风格、主题、台面背景、主色与正文排版,所有变化即时预览。" },
+  appearance: { title: "外观", description: "调整主题、界面风格、主色、台面背景与正文排版,所有变化即时预览。" },
 
   editor: { title: "编辑器", description: "控制代码主题、卡片视觉与专注写作相关偏好。" },
   storage: { title: "存储", description: "管理历史快照与冗余资源,保持知识库可备份、可迁移。" },
@@ -97,10 +97,10 @@ const PAGE_META: Record<SettingsTab, { title: string; description: string }> = {
 };
 /** 外观页左侧竖导航(滚动跟随高亮,点击滚动到对应分区) */
 const APPEARANCE_SECTIONS = [
-  { id: "ui-style", label: "界面风格" },
   { id: "theme", label: "主题" },
-  { id: "desk", label: "台面背景" },
+  { id: "ui-style", label: "界面风格" },
   { id: "accent", label: "主色" },
+  { id: "desk", label: "台面背景" },
   { id: "typography", label: "正文排版" },
 ] as const;
 
@@ -183,7 +183,7 @@ function CodeThemePicker({
             </span>
             <span className="w-24 shrink-0">
               <span className="block text-xs font-medium">{option.label}</span>
-              <span className="text-muted-foreground mt-0.5 block text-[10px] leading-4">
+              <span className="text-muted-foreground mt-0.5 block text-xs leading-[1.45]">
                 {option.description}
               </span>
             </span>
@@ -274,7 +274,7 @@ function UiStylePicker({
             <span className="flex items-start justify-between gap-2">
               <span className="min-w-0">
                 <span className="block text-xs font-medium">{opt.label}</span>
-                <span className="text-muted-foreground mt-0.5 block text-[10px] leading-4">
+                <span className="text-muted-foreground mt-0.5 block text-xs leading-[1.45]">
                   {opt.description}
                 </span>
               </span>
@@ -291,7 +291,7 @@ function PageHeader({ title, description }: { title: string; description: string
   return (
     <header className="space-y-1.5 pb-1">
       <h2 className="text-[22px] leading-7 font-semibold tracking-[-0.02em]">{title}</h2>
-      <p className="text-muted-foreground text-[13px] leading-5">{description}</p>
+      <p className="text-muted-foreground text-[13px] leading-[1.55]">{description}</p>
     </header>
   );
 }
@@ -313,7 +313,7 @@ function SettingsSection({
   return (
     <section className="space-y-2" data-spy={spyId}>
       <div className="flex min-h-6 items-center justify-between gap-3 px-1">
-        <h3 className="text-muted-foreground text-[12px] font-medium">{title}</h3>
+        <h3 className="text-muted-foreground text-[12px] font-medium tracking-[0.01em]">{title}</h3>
         {action}
       </div>
       {children}
@@ -341,7 +341,7 @@ function SelectControl({
       <select
         aria-label={ariaLabel}
         disabled={disabled}
-        className="bg-settings-control hover:bg-settings-control-hover focus-visible:ring-ring/40 h-7 cursor-pointer appearance-none rounded-md pr-7 pl-2.5 text-xs outline-none transition-colors focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-45"
+        className="bg-settings-control hover:bg-settings-control-hover focus-visible:ring-ring/40 h-8 cursor-pointer appearance-none rounded-md pr-7 pl-2.5 text-[13px] outline-none transition-colors focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-45"
         value={value}
         onChange={(event) => onChange(event.target.value)}
       >
@@ -359,12 +359,15 @@ function OptionCards<T extends string>({
   onChange,
   ariaLabel,
   columns = 1,
+  embedded = false,
 }: {
   options: { value: T; label: string; description?: string; icon?: typeof Sun }[];
   value: T;
   onChange: (v: T) => void;
   ariaLabel: string;
   columns?: 1 | 3;
+  /** 嵌入已有 Group 时不再重复铺填充面,仅保留行间发丝线 */
+  embedded?: boolean;
 }) {
   if (columns === 3) {
     return (
@@ -394,7 +397,7 @@ function OptionCards<T extends string>({
               )}
               <span className="text-xs font-medium">{label}</span>
               {description && (
-                <span className="text-muted-foreground text-[10px] leading-4">{description}</span>
+                <span className="text-muted-foreground text-[11px] leading-4">{description}</span>
               )}
             </button>
           );
@@ -404,7 +407,10 @@ function OptionCards<T extends string>({
   }
   return (
     <div
-      className="bg-settings-group divide-settings-separator divide-y overflow-hidden rounded-xl"
+      className={cn(
+        !embedded && "bg-settings-group overflow-hidden rounded-xl",
+        "divide-settings-separator divide-y",
+      )}
       role="radiogroup"
       aria-label={ariaLabel}
     >
@@ -437,7 +443,7 @@ function OptionCards<T extends string>({
             <span className="min-w-0 flex-1">
               <span className={cn("block text-[13px]", active && "font-medium")}>{label}</span>
               {description && (
-                <span className="text-muted-foreground mt-0.5 block text-[11px] leading-4">
+                <span className="text-muted-foreground mt-0.5 block text-xs leading-[1.45]">
                   {description}
                 </span>
               )}
@@ -473,7 +479,7 @@ function Row({
       <span className="min-w-0">
         <span className="block">{label}</span>
         {hint && (
-          <span className="text-muted-foreground mt-0.5 block text-[11px] leading-4">{hint}</span>
+          <span className="text-muted-foreground mt-0.5 block text-xs leading-[1.45]">{hint}</span>
         )}
       </span>
       {children}
@@ -511,7 +517,7 @@ function ValueRow({ label, value }: { label: string; value: string }) {
 }
 
 const Hint = ({ children }: { children: React.ReactNode }) => (
-  <p className="text-muted-foreground/80 px-1 text-[11px] leading-4">{children}</p>
+  <p className="text-muted-foreground/80 px-1 text-xs leading-[1.5]">{children}</p>
 );
 
 /** 独立模板分类:模板属于当前知识库,不再混入“通用”的应用级设置。 */
@@ -607,7 +613,7 @@ function NumberInput({
       <input
         type="number"
         aria-label={ariaLabel}
-        className="h-full w-12 bg-transparent text-center text-[13px] tabular-nums outline-none"
+        className="h-full w-12 bg-transparent text-center text-[13px] tabular-nums outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
         value={value}
         min={min}
         max={max}
@@ -835,6 +841,10 @@ export function SettingsPage({
         const el = container.querySelector<HTMLElement>(`[data-spy="${id}"]`);
         if (el && el.getBoundingClientRect().top - cTop <= 96) current = id;
       }
+      // 滚到底部时末分区可能到不了顶部阈值,直接高亮末项
+      if (container.scrollTop + container.clientHeight >= container.scrollHeight - 2) {
+        current = APPEARANCE_SECTIONS[APPEARANCE_SECTIONS.length - 1].id;
+      }
       setAppearanceActive(current);
     };
     onScroll();
@@ -923,10 +933,10 @@ export function SettingsPage({
   const snapshotDefault = settings.snapshotKeep === 30 && settings.snapshotIntervalMin === 5;
   return (
     <div className="bg-editor text-foreground flex h-full min-h-0 text-[13px]">
-      <nav className="bg-sidebar flex w-52 shrink-0 flex-col gap-4 overflow-y-auto p-3">
+      <nav data-settings-scroll className="bg-sidebar flex w-52 shrink-0 flex-col gap-4 overflow-y-auto p-3">
         {NAV_GROUPS.map((group) => (
           <div key={group.title} className="space-y-0.5">
-            <p className="text-muted-foreground/75 px-2.5 pt-1 pb-1.5 text-[11px] font-medium">
+            <p className="text-muted-foreground/85 px-2.5 pt-1 pb-1.5 text-[11px] font-medium tracking-[0.02em]">
               {group.title}
             </p>
             {group.tabs
@@ -936,7 +946,7 @@ export function SettingsPage({
                   key={id}
                   aria-current={tab === id}
                   className={cn(
-                    "flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] transition-colors",
+                    "flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] transition-colors",
                     tab === id
                       ? "bg-foreground/[0.07] text-foreground font-medium"
                       : "text-muted-foreground hover:bg-foreground/[0.04] hover:text-foreground",
@@ -949,10 +959,10 @@ export function SettingsPage({
               ))}
           </div>
         ))}
-        <span className="text-muted-foreground/60 mt-auto px-2.5 pt-2 text-[11px]">砚知 v{APP_VERSION}</span>
+        <span className="text-muted-foreground/70 mt-auto px-2.5 pt-2 text-[11px]">砚知 v{APP_VERSION}</span>
       </nav>
 
-      <div ref={scrollRef} className="min-w-0 flex-1 overflow-y-auto">
+      <div ref={scrollRef} data-settings-scroll className="min-w-0 flex-1 overflow-y-auto">
         <div
           className={cn(
             "mx-auto space-y-7 px-8 py-8",
@@ -963,21 +973,21 @@ export function SettingsPage({
 
           {tab === "general" && (
             <>
-              <SettingsSection title="启动" hint="选择砚知启动后的第一步行为">
-                <OptionCards
-                  ariaLabel="启动时"
-                  options={LAUNCH_OPTIONS}
-                  value={settings.launch}
-                  onChange={(v) => onChange({ launch: v })}
-                />
-              </SettingsSection>
               <SettingsSection
-                title="关闭与后台"
-                hint="开启后,点关闭会进入系统托盘(Windows)或菜单栏(macOS);菜单「退出」仍会真正退出。知识库自动保存;单文件有未保存修改时会询问"
+                title="启动与退出"
+                hint="决定打开与关闭砚知时的行为;关闭前自动保存知识库,单文件有未保存修改时会询问"
               >
                 <Group>
+                  <OptionCards
+                    embedded
+                    ariaLabel="启动时"
+                    options={LAUNCH_OPTIONS}
+                    value={settings.launch}
+                    onChange={(v) => onChange({ launch: v })}
+                  />
                   <SwitchRow
                     label="关闭窗口时保持后台"
+                    hint="点关闭会进入系统托盘(Windows)或菜单栏(macOS),菜单「退出」才真正退出"
                     checked={settings.closeToTray}
                     onCheckedChange={(v) => onChange({ closeToTray: v })}
                   />
@@ -1048,16 +1058,6 @@ export function SettingsPage({
                 </div>
               </nav>
               <div className="min-w-0 flex-1 space-y-7">
-              <SettingsSection
-                spyId="ui-style"
-                title="界面风格"
-                hint="只改工作区面板怎么摆,不写入 Markdown;可随时切换"
-              >
-                <UiStylePicker
-                  value={settings.uiStyle}
-                  onChange={(v) => onChange({ uiStyle: v })}
-                />
-              </SettingsSection>
               <SettingsSection spyId="theme" title="主题" hint="选择砚知的整体明暗关系;跟随系统会实时响应 OS 切换">
                 <OptionCards
                   ariaLabel="主题"
@@ -1068,14 +1068,13 @@ export function SettingsPage({
                 />
               </SettingsSection>
               <SettingsSection
-                spyId="desk"
-                title="台面背景"
-                hint="工作区外壳与侧栏底色;编辑纸面随主题浅/深,不写入 Markdown"
+                spyId="ui-style"
+                title="界面风格"
+                hint="只改工作区面板怎么摆,不写入 Markdown;可随时切换"
               >
-                <DeskPicker
-                  value={settings.desk}
-                  dark={deskPreviewDark}
-                  onChange={(id) => onChange({ desk: id })}
+                <UiStylePicker
+                  value={settings.uiStyle}
+                  onChange={(v) => onChange({ uiStyle: v })}
                 />
               </SettingsSection>
               <SettingsSection spyId="accent" title="主色" hint="自定义颜色会生成匹配的浅色、深色主色与选中底色">
@@ -1109,6 +1108,17 @@ export function SettingsPage({
                 </Group>
               </SettingsSection>
               <SettingsSection
+                spyId="desk"
+                title="台面背景"
+                hint="配合主题决定工作区与侧栏的底色色温,不影响强调主色;不写入 Markdown"
+              >
+                <DeskPicker
+                  value={settings.desk}
+                  dark={deskPreviewDark}
+                  onChange={(id) => onChange({ desk: id })}
+                />
+              </SettingsSection>
+              <SettingsSection
                 spyId="typography"
                 title="正文排版"
                 hint="只影响阅读观感,不写入 Markdown"
@@ -1135,17 +1145,6 @@ export function SettingsPage({
                 }
               >
                 <Group>
-                  <Row label="字体">
-                    <SelectControl
-                      ariaLabel="正文字体"
-                      value={settings.readerFont}
-                      onChange={(v) => onChange({ readerFont: v as ReaderFont })}
-                    >
-                      <option value="default">系统默认</option>
-                      <option value="serif">宋体</option>
-                      <option value="kai">楷体</option>
-                    </SelectControl>
-                  </Row>
                   <Row label="宽度">
                     <SelectControl
                       ariaLabel="正文宽度"
@@ -1167,6 +1166,17 @@ export function SettingsPage({
                       onChange={(v) => onChange({ editorWidth: v })}
                     />
                   )}
+                  <Row label="字体">
+                    <SelectControl
+                      ariaLabel="正文字体"
+                      value={settings.readerFont}
+                      onChange={(v) => onChange({ readerFont: v as ReaderFont })}
+                    >
+                      <option value="default">系统默认</option>
+                      <option value="serif">宋体</option>
+                      <option value="kai">楷体</option>
+                    </SelectControl>
+                  </Row>
                   <RangeRow
                     label="字号"
                     value={settings.readerFontSize}
@@ -1213,8 +1223,8 @@ export function SettingsPage({
               </SettingsSection>
 
               <SettingsSection
-                title="输入"
-                hint="影响排版正文、代码块与 Markdown 源码;列表/表格仍保留 Tab 的结构语义"
+                title="编辑偏好"
+                hint="Tab 缩进影响排版正文、代码块与 Markdown 源码;列表/表格仍保留 Tab 的结构语义"
               >
                 <Group>
                   <RangeRow
@@ -1226,36 +1236,21 @@ export function SettingsPage({
                     display={`${settings.tabIndentSize} 字符`}
                     onChange={(v) => onChange({ tabIndentSize: v })}
                   />
-                </Group>
-              </SettingsSection>
-              <SettingsSection title="卡片视觉" hint="关闭后保留占位与底色,避免内容布局跳动">
-                <Group>
                   <SwitchRow
                     label="特殊卡片显示边框"
+                    hint="关闭后保留占位与底色,避免内容布局跳动"
                     checked={settings.cardBorder}
                     onCheckedChange={(v) => onChange({ cardBorder: v })}
                   />
-                </Group>
-              </SettingsSection>
-              <SettingsSection
-                title="表格"
-                hint="也可在表格浮条点复制图标即时开关;默认关,免普通表视觉嘈杂"
-              >
-                <Group>
                   <SwitchRow
                     label="单元格悬停显示复制"
+                    hint="也可在表格浮条点复制图标即时开关;默认关,免普通表视觉嘈杂"
                     checked={settings.tableCellCopy}
                     onCheckedChange={(v) => onChange({ tableCellCopy: v })}
                   />
-                </Group>
-              </SettingsSection>
-              <SettingsSection
-                title="专注写作"
-                hint="打字机仅在专注模式生效;输入时将光标保持在视口中线附近"
-              >
-                <Group>
                   <SwitchRow
                     label="打字机滚动"
+                    hint="仅在专注模式生效;输入时将光标保持在视口中线附近"
                     checked={settings.typewriterMode}
                     onCheckedChange={(v) => onChange({ typewriterMode: v })}
                   />
@@ -1283,26 +1278,26 @@ export function SettingsPage({
                 }
               >
                 <Group>
-                <Row label="每篇保留上限">
-                  <NumberInput
-                    ariaLabel="保留快照上限"
-                    unit="份"
-                    value={settings.snapshotKeep}
-                    min={1}
-                    max={200}
-                    onChange={(v) => onChange({ snapshotKeep: v })}
-                  />
-                </Row>
-                <Row label="自动快照间隔">
-                  <NumberInput
-                    ariaLabel="自动快照最小间隔分钟"
-                    unit="分钟"
-                    value={settings.snapshotIntervalMin}
-                    min={0}
-                    max={120}
-                    onChange={(v) => onChange({ snapshotIntervalMin: v })}
-                  />
-                </Row>
+                  <Row label="每篇保留上限">
+                    <NumberInput
+                      ariaLabel="保留快照上限"
+                      unit="份"
+                      value={settings.snapshotKeep}
+                      min={1}
+                      max={200}
+                      onChange={(v) => onChange({ snapshotKeep: v })}
+                    />
+                  </Row>
+                  <Row label="自动快照间隔">
+                    <NumberInput
+                      ariaLabel="自动快照最小间隔分钟"
+                      unit="分钟"
+                      value={settings.snapshotIntervalMin}
+                      min={0}
+                      max={120}
+                      onChange={(v) => onChange({ snapshotIntervalMin: v })}
+                    />
+                  </Row>
                 </Group>
               </SettingsSection>
               <SettingsSection
@@ -1378,17 +1373,6 @@ export function SettingsPage({
                       </p>
                     </div>
                   )}
-                  <Row label="Word 代码块配色">
-                    <SelectControl
-                      ariaLabel="Word 代码块配色"
-                      value={settings.docxCodeThemeMode}
-                      onChange={(v) => onChange({ docxCodeThemeMode: v as DocxCodeThemeMode })}
-                    >
-                      <option value="none">无主题（默认）</option>
-                      <option value="current">跟随当前主题</option>
-                      <option value="yanzhi">砚知默认</option>
-                    </SelectControl>
-                  </Row>
                   <Row label="Pandoc 路径">
                     <span className="flex min-w-0 flex-1 items-center gap-2">
                       <Input
@@ -1432,8 +1416,22 @@ export function SettingsPage({
                 </Group>
               </SettingsSection>
 
-              <SettingsSection title="Word 模板" hint="默认使用砚知内置模板;可选择本机 .docx 自定义正文、标题与表格样式">
+              <SettingsSection
+                title="Word 导出"
+                hint="默认使用砚知内置模板;代码块配色与正文、标题、表格样式均可自定义"
+              >
                 <Group>
+                  <Row label="代码块配色">
+                    <SelectControl
+                      ariaLabel="Word 代码块配色"
+                      value={settings.docxCodeThemeMode}
+                      onChange={(v) => onChange({ docxCodeThemeMode: v as DocxCodeThemeMode })}
+                    >
+                      <option value="none">无主题（默认）</option>
+                      <option value="current">跟随当前主题</option>
+                      <option value="yanzhi">砚知默认</option>
+                    </SelectControl>
+                  </Row>
                   <ValueRow
                     label="当前模板"
                     value={settings.docxReferencePath ?? "砚知内置模板"}
@@ -1483,7 +1481,7 @@ export function SettingsPage({
           {tab === "image" && (
             <SettingsSection
               title="图片处理"
-              hint="无透明转 JPG 质量 85，有透明转 PNG；SVG/GIF 保留原格式，不输出 WebP"
+              hint="无透明转 JPG 质量 85,有透明转 PNG;SVG/GIF 保留原格式,不输出 WebP"
             >
               <Group>
                 <SwitchRow

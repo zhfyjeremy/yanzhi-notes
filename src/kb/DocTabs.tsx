@@ -436,52 +436,66 @@ export function DocTabsEmptyState({
   onOpenDoc: (rel: string) => void;
   onOpenCatalog?: () => void;
 }) {
-  // 过渡态而非落地页:用户最可能「接着写最近那篇」,最近文档升为主内容,
-  // 去掉图标方块 + 居中英雄段的通用空状态壳子,只留「新建文档」一处主色。
+  // 过渡态而非落地页:用户最可能「接着写最近那篇」,最近文档升为主内容;
+  // 视觉沿用 macOS 系统设置式无边框分组面,只留「新建文档」一处主色。
   const recents = recentDocs.slice(0, 5);
   return (
-    <div className="flex min-h-0 flex-1 overflow-y-auto p-8">
-      <div className="m-auto w-full max-w-md">
-        <h2 className="text-foreground text-xl font-medium">没有打开的文档</h2>
-        <p className="text-muted-foreground mt-1 text-[13px] leading-5">
-          新建一篇,或从最近打开的文档继续。
-        </p>
-        <div className="mt-4 flex items-center gap-2">
-          <Button size="sm" onClick={onCreateDoc}>
-            <FilePlus2 className="size-4" />
-            新建文档
-          </Button>
-          {onOpenCatalog && (
-            <Button size="sm" variant="outline" onClick={onOpenCatalog}>
-              <House className="size-4" />
-              进入首页
-            </Button>
+    <div className="flex min-h-0 flex-1 overflow-y-auto">
+      <div className="m-auto w-full max-w-[620px] px-8 py-10">
+        <div className="space-y-7">
+          <header>
+            <h2 className="text-foreground text-[22px] leading-7 font-semibold tracking-[-0.02em]">
+              没有打开的文档
+            </h2>
+            <p className="text-muted-foreground mt-1.5 text-[13px] leading-[1.55]">
+              新建一篇,或从最近打开的文档继续。
+            </p>
+            <div className="mt-5 flex items-center gap-2.5">
+              <Button onClick={onCreateDoc}>
+                <FilePlus2 className="size-4" />
+                新建文档
+              </Button>
+              {onOpenCatalog && (
+                <Button variant="secondary" onClick={onOpenCatalog}>
+                  <House className="size-4" />
+                  进入首页
+                </Button>
+              )}
+            </div>
+          </header>
+
+          {recents.length > 0 && (
+            <section className="space-y-2">
+              <h3 className="text-muted-foreground px-1 text-[12px] font-medium">最近打开</h3>
+              <ul
+                aria-label="最近打开的文档"
+                className="bg-settings-group divide-settings-separator divide-y overflow-hidden rounded-xl"
+              >
+                {recents.map((doc) => (
+                  <li key={doc.path}>
+                    <button
+                      type="button"
+                      title={doc.name}
+                      className="hover:bg-settings-group-hover focus-visible:bg-settings-group-hover focus-visible:ring-ring/35 flex min-h-11 w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-inset"
+                      onClick={() => onOpenDoc(doc.path)}
+                    >
+                      <FileText
+                        className="text-muted-foreground/80 size-[17px] shrink-0"
+                        strokeWidth={1.7}
+                      />
+                      <span className="min-w-0 flex-1 truncate text-[13px] font-medium tracking-[-0.01em]">
+                        {doc.name}
+                      </span>
+                      <span className="text-muted-foreground/80 max-w-[38%] shrink-0 truncate text-xs">
+                        {doc.dir || "根目录"}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
           )}
         </div>
-
-        {recents.length > 0 && (
-          <ul
-            aria-label="最近打开的文档"
-            className="divide-border-subtle border-border-subtle -mx-2 mt-6 divide-y border-t"
-          >
-            {recents.map((doc) => (
-              <li key={doc.path}>
-                <button
-                  type="button"
-                  title={doc.name}
-                  className="hover:bg-hover focus-visible:bg-hover flex w-full cursor-pointer items-center gap-2.5 px-2 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                  onClick={() => onOpenDoc(doc.path)}
-                >
-                  <FileText className="text-muted-foreground/80 size-3.5 shrink-0" />
-                  <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{doc.name}</span>
-                  <span className="text-muted-foreground/70 max-w-[38%] shrink-0 truncate text-[11px]">
-                    {doc.dir || "根目录"}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
       </div>
     </div>
   );

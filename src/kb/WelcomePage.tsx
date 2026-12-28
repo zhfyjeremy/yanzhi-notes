@@ -162,50 +162,50 @@ export function WelcomePage({
               width={64}
               height={64}
             />
-            <h1 className="mt-6 text-[32px] leading-tight font-semibold tracking-[-0.03em]">砚知</h1>
-            <p className="text-muted-foreground mt-3 max-w-full text-sm leading-6 sm:whitespace-nowrap">
+            <h1 className="mt-5 text-[32px] leading-tight font-semibold tracking-[-0.03em]">砚知</h1>
+            <p className="text-muted-foreground mt-2.5 max-w-full text-[15px] leading-7 sm:whitespace-nowrap">
               一方砚,存所知。选一个本地文件夹沉淀笔记,或直接打开一篇 Markdown。
             </p>
           </section>
 
           {/* 三动作同权:直接落在台面上,无外盒无边线,hover 才浮现柔和圆角底 */}
-          <div className="welcome-rise mt-11 grid gap-2 sm:grid-cols-3">
+          <div className="welcome-rise mt-10 grid gap-2 sm:grid-cols-3">
             <button
               type="button"
-              className="focus-visible:ring-ring group flex cursor-pointer flex-col items-center rounded-2xl px-5 py-7 text-center outline-none transition-colors duration-150 hover:bg-raised focus-visible:ring-2"
+              className="focus-visible:ring-ring group flex cursor-pointer flex-col items-center rounded-2xl px-5 py-6 text-center outline-none transition-colors duration-150 hover:bg-raised focus-visible:ring-2"
               onClick={handleCreate}
             >
-              <FolderPlus className="text-primary size-7" strokeWidth={1.5} />
-              <span className="mt-4 text-[15px] font-semibold tracking-[-0.01em]">新建知识库</span>
+              <FolderPlus className="text-primary size-8" strokeWidth={1.6} />
+              <span className="mt-3.5 text-[16px] font-semibold tracking-[-0.015em]">新建知识库</span>
               <span className="text-muted-foreground mt-1.5 text-xs leading-5">
                 选一个空文件夹,长期沉淀笔记
               </span>
             </button>
             <button
               type="button"
-              className="focus-visible:ring-ring group flex cursor-pointer flex-col items-center rounded-2xl px-5 py-7 text-center outline-none transition-colors duration-150 hover:bg-raised focus-visible:ring-2"
+              className="focus-visible:ring-ring group flex cursor-pointer flex-col items-center rounded-2xl px-5 py-6 text-center outline-none transition-colors duration-150 hover:bg-raised focus-visible:ring-2"
               onClick={handleOpen}
             >
-              <FolderOpen className="text-primary size-7" strokeWidth={1.5} />
-              <span className="mt-4 text-[15px] font-semibold tracking-[-0.01em]">打开知识库</span>
+              <FolderOpen className="text-primary size-8" strokeWidth={1.6} />
+              <span className="mt-3.5 text-[16px] font-semibold tracking-[-0.015em]">打开知识库</span>
               <span className="text-muted-foreground mt-1.5 text-xs leading-5">
                 已有 Markdown 文件夹,直接继续使用
               </span>
             </button>
             <button
               type="button"
-              className="focus-visible:ring-ring group flex cursor-pointer flex-col items-center rounded-2xl px-5 py-7 text-center outline-none transition-colors duration-150 hover:bg-raised focus-visible:ring-2"
+              className="focus-visible:ring-ring group flex cursor-pointer flex-col items-center rounded-2xl px-5 py-6 text-center outline-none transition-colors duration-150 hover:bg-raised focus-visible:ring-2"
               onClick={() => void openSingle()}
             >
-              <FileText className="text-primary size-7" strokeWidth={1.5} />
-              <span className="mt-4 text-[15px] font-semibold tracking-[-0.01em]">打开 Markdown 文件</span>
+              <FileText className="text-primary size-8" strokeWidth={1.6} />
+              <span className="mt-3.5 text-[16px] font-semibold tracking-[-0.015em]">打开 Markdown 文件</span>
               <span className="text-muted-foreground mt-1.5 text-xs leading-5">
                 直接编辑一个 .md,不创建知识库
               </span>
             </button>
           </div>
 
-          <p className="welcome-note text-muted-foreground/80 mt-5 text-center text-xs leading-5">
+          <p className="welcome-note text-muted-foreground/80 mt-6 text-center text-[13px] leading-5">
             知识库就是本地文件夹,文档采用标准 .md 格式,复制文件夹即可完成备份。
           </p>
 
@@ -289,7 +289,7 @@ export function WelcomePage({
               >
                 {recentItems.length > 0 && (
                   <section>
-                    <p className="text-muted-foreground/80 mb-2 px-3 text-xs">知识库</p>
+                    <p className="text-muted-foreground/80 mb-2 px-3 text-[11px] font-medium">知识库</p>
                     <ul className="space-y-0.5">
                       {recentItems.map((item) => (
                         <li
@@ -304,7 +304,9 @@ export function WelcomePage({
                           >
                             <FolderOpen className="text-primary size-[18px] shrink-0" strokeWidth={1.7} />
                             <span className="min-w-0 flex-1">
-                              <span className="block truncate text-[13px] font-medium">{item.name}</span>
+                              <span className="block truncate text-[13px] font-medium tracking-[-0.01em]">
+                                {item.name}
+                              </span>
                               <span className="text-muted-foreground/80 mt-0.5 block truncate text-xs">
                                 {item.parent}
                               </span>
@@ -327,7 +329,9 @@ export function WelcomePage({
 
                 {recentFileItems.length > 0 && (
                   <section>
-                    <p className="text-muted-foreground/80 mb-2 px-3 text-xs">Markdown 文件</p>
+                    <p className="text-muted-foreground/80 mb-2 px-3 text-[11px] font-medium">
+                      Markdown 文件
+                    </p>
                     <ul className="space-y-0.5">
                       {recentFileItems.map((item) => (
                         <li
@@ -345,7 +349,9 @@ export function WelcomePage({
                               strokeWidth={1.7}
                             />
                             <span className="min-w-0 flex-1">
-                              <span className="block truncate text-[13px] font-medium">{item.name}</span>
+                              <span className="block truncate text-[13px] font-medium tracking-[-0.01em]">
+                                {item.name}
+                              </span>
                               <span className="text-muted-foreground/80 mt-0.5 block truncate text-xs">
                                 {item.parent}
                               </span>
@@ -372,7 +378,7 @@ export function WelcomePage({
           </section>
         )}
 
-        <p className="text-muted-foreground/55 mt-6 shrink-0 text-center text-xs">本地离线运行 · 不上传云端</p>
+        <p className="text-muted-foreground/70 mt-6 shrink-0 text-center text-xs">本地离线运行 · 不上传云端</p>
       </div>
     </main>
   );

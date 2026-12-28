@@ -49,10 +49,10 @@ function Row({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex items-center justify-between gap-4 px-4 py-3">
+    <div className="flex min-h-11 items-center justify-between gap-4 px-4 py-2.5 text-[13px]">
       <div className="min-w-0">
-        <p className="text-[13px] font-medium">{label}</p>
-        {hint && <p className="text-muted-foreground mt-0.5 text-[11px] leading-4">{hint}</p>}
+        <p>{label}</p>
+        {hint && <p className="text-muted-foreground mt-0.5 text-xs leading-[1.45]">{hint}</p>}
       </div>
       <div className="shrink-0">{children}</div>
     </div>
@@ -73,7 +73,7 @@ function Field({
   children: React.ReactNode;
 }) {
   return (
-    <div className="space-y-2.5 px-4 py-3.5">
+    <div className="space-y-2.5 px-4 py-3">
       <div className="flex min-w-0 items-start gap-2.5">
         {step && (
           <span
@@ -91,8 +91,8 @@ function Field({
           </span>
         )}
         <div className="min-w-0">
-          <p className="text-[13px] font-medium">{label}</p>
-          {hint && <p className="text-muted-foreground mt-0.5 text-[11px] leading-4">{hint}</p>}
+          <p className="text-[13px]">{label}</p>
+          {hint && <p className="text-muted-foreground mt-0.5 text-xs leading-[1.45]">{hint}</p>}
         </div>
       </div>
       {children}
@@ -107,7 +107,7 @@ const PHASE_META: Record<AiSetupPhase, { title: string; detail: string; badge: s
   checking: { title: "正在检查本机 Key", detail: "读取系统安全存储，不会发起网络请求", badge: "检查中" },
   connect: { title: "第 1 步 · 连接账号", detail: "粘贴 API Key，并连接获取模型", badge: "待连接" },
   select: { title: "第 2 步 · 选择模型", detail: "点击加载出的模型，或手填模型名", badge: "待选模型" },
-  untested: { title: "配置完成 · 待测试", detail: "基础配置已保存，建议测试一次连接", badge: "待测试" },
+  untested: { title: "第 3 步 · 测试连接", detail: "基础配置已保存，建议测试一次连接", badge: "待测试" },
   ready: { title: "AI 配置成功", detail: "可在选区 AI、右键 AI、/ai 与标题栏 AI 起标题中使用", badge: "可用" },
 };
 
@@ -142,7 +142,6 @@ export function AiSettingsPanel({
   const isCustom = provider.id === "custom";
   const availableModels = remoteModels;
   const modelReady = Boolean(settings.aiModel.trim());
-  const interfaceReady = Boolean(settings.aiBaseUrl.trim());
   const phase: AiSetupPhase = !settings.aiEnabled
     ? "disabled"
     : !keyChecked
@@ -293,7 +292,6 @@ export function AiSettingsPanel({
         </div>
         <ol className="mt-3 flex flex-wrap items-center gap-1.5 text-[10px]" aria-label="AI 配置进度">
           {[
-            { label: "开启", done: settings.aiEnabled },
             { label: "Key", done: configured },
             { label: "模型", done: configured && modelReady },
             { label: "测试", done: configured && modelReady && settings.aiVerified },
@@ -312,7 +310,7 @@ export function AiSettingsPanel({
       </div>
 
       <section className="space-y-2">
-        <h3 className="text-muted-foreground px-1 text-[12px] font-medium">开关与连接</h3>
+        <h3 className="text-muted-foreground px-1 text-[12px] font-medium tracking-[0.01em]">开关与连接</h3>
         <Group>
           <Row label="启用 AI 助手" hint="关闭后编辑器内隐藏 AI 入口,且不发起模型请求">
             <Switch
@@ -323,12 +321,7 @@ export function AiSettingsPanel({
 
           {settings.aiEnabled && (
           <>
-          <Field
-            label="服务商与接口"
-            hint={provider.hint}
-            step="1"
-            stepState={interfaceReady ? "done" : "active"}
-          >
+          <Field label="服务商与接口" hint={provider.hint}>
             <div className="bg-settings-control grid grid-cols-2 gap-1 rounded-xl p-1 sm:grid-cols-4">
               {AI_PROVIDERS.map((p) => (
                 <button
@@ -369,7 +362,7 @@ export function AiSettingsPanel({
                 ? "Key 已保存在本机安全存储。输入新 Key 后点击连接可覆盖。"
                 : "先粘贴 API Key，再连接并获取模型；Key 只写入本机安全存储。"
             }
-            step="2"
+            step="1"
             stepState={configured ? "done" : "active"}
           >
             <div className="flex gap-2">
@@ -428,7 +421,7 @@ export function AiSettingsPanel({
                 ? "已从服务商加载，点击选择后可测试连接"
                 : "连接并获取后展示可用模型；若接口无列表请手填模型名"
             }
-            step="3"
+            step="2"
             stepState={!configured ? "locked" : modelReady ? "done" : "active"}
           >
             {availableModels.length > 0 && (

@@ -1,6 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Editor } from "@tiptap/react";
-import { Copy, Eye, FolderOpen, LayoutTemplate, Pencil, Plus, Save, Search, Trash2 } from "lucide-react";
+import {
+  Copy,
+  Eye,
+  FolderOpen,
+  LayoutTemplate,
+  Maximize2,
+  Minimize2,
+  Pencil,
+  Plus,
+  Save,
+  Search,
+  Trash2,
+} from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -15,7 +27,13 @@ import { YanzhiEditor } from "@/editor/YanzhiEditor";
 import { docToMarkdown } from "@/editor/markdown/serialize";
 import { mdToHtml } from "@/editor/markdown/md-instance";
 import { isTauriEnv, kbBackend } from "./backend";
-import { TEMPLATE_SKELETONS, templateBadges, templateSummary, uniqueTemplateName } from "./templates";
+import {
+  TEMPLATE_SKELETONS,
+  templateBadges,
+  templateSummary,
+  uniqueTemplateName,
+  type TemplateBadge,
+} from "./templates";
 
 /**
  * 模板工作台(PRD 7.5):设置页内嵌为主,新建选择器可弹 Dialog 复用。
@@ -32,7 +50,10 @@ interface EditState {
   original: string | null;
   originalName: string;
   name: string;
+  /** 保存时的基线,用于判断是否有未保存修改 */
   initial: string;
+  /** 编辑器挂载时的内容初值;切换全屏/预览时同步最新内容,避免重挂载丢失编辑 */
+  seed: string;
   content: string;
 }
 
@@ -51,6 +72,23 @@ interface TemplateWorkbenchProps {
 const INVALID_CHARS = /[\\/]|(\.\.)/;
 const rootName = (root: string) => root.split("/").filter(Boolean).pop() ?? root;
 
+/** 轻量结构标记:无边框填充胶囊,只作内容提示,不参与点击 */
+function BadgeList({ badges }: { badges: TemplateBadge[] }) {
+  if (badges.length === 0) return null;
+  return (
+    <span className="flex shrink-0 flex-wrap justify-end gap-1">
+      {badges.map((badge) => (
+        <span
+          key={badge.label}
+          className="bg-settings-control text-muted-foreground rounded-full px-1.5 text-[11px] leading-4"
+        >
+          {badge.label}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 export function TemplateWorkbench({
   root,
   onToast,
@@ -65,6 +103,9 @@ export function TemplateWorkbench({
   const [edit, setEdit] = useState<EditState | null>(null);
   const [query, setQuery] = useState("");
   const [preview, setPreview] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  /** 空库默认展开骨架引导;已有模板时可通过「内置模板」随时再次展开 */
+  const [showSkeletons, setShowSkeletons] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -141,12 +182,15 @@ export function TemplateWorkbench({
     setConfirmingDelete(null);
     setConfirmCancel(false);
     setPreview(false);
+    setFullscreen(false);
+    setShowSkeletons(false);
     setEdit({
       id: `edit-${Date.now()}`,
       original: null,
       originalName: name,
       name,
       initial: content,
+      seed: content,
       content,
     });
   };
@@ -155,12 +199,15 @@ export function TemplateWorkbench({
     setConfirmingDelete(null);
     setConfirmCancel(false);
     setPreview(false);
+    setFullscreen(false);
+    setShowSkeletons(false);
     setEdit({
       id: `edit-${Date.now()}`,
       original: item.name,
       originalName: item.name,
       name: item.name,
       initial: item.content,
+      seed: item.content,
       content: item.content,
     });
   };
@@ -168,6 +215,13 @@ export function TemplateWorkbench({
   const latestContent = () => {
     const editor = editorRef.current;
     return editor && !editor.isDestroyed ? docToMarkdown(editor.state.doc) : (edit?.content ?? "");
+  };
+
+  /** 切换编辑/预览或全屏会重挂载编辑器:只把当前正文同步为挂载初值,
+   *  不动 content/initial 的脏状态基线,避免序列化规范化被误判为「有未保存修改」 */
+  const syncEditorSeed = () => {
+    const seed = latestContent();
+    setEdit((current) => (current ? { ...current, seed } : current));
   };
 
   const save = useCallback(
@@ -193,11 +247,14 @@ export function TemplateWorkbench({
         if (edit.original !== null && name !== edit.original) {
           await kbBackend.deleteTemplate(root, edit.original);
         }
-        setEdit({ ...edit, original: name, originalName: name, name, initial: content, content });
+        setEdit({ ...edit, original: name, originalName: name, name, initial: content, seed: content, content });
         await refresh();
         onChanged?.();
         onToast?.(`已保存模板「${name}」`);
-        if (!stayOpen) setEdit(null);
+        if (!stayOpen) {
+          setEdit(null);
+          setFullscreen(false);
+        }
       } catch {
         onToast?.("保存模板失败");
       } finally {
@@ -252,6 +309,8 @@ export function TemplateWorkbench({
       await refresh();
       onChanged?.();
       onToast?.(`已创建「${finalName}」`);
+      setShowSkeletons(false);
+      startEdit({ name: finalName, content });
     } catch {
       onToast?.("创建模板失败");
     } finally {
@@ -284,75 +343,111 @@ export function TemplateWorkbench({
   }
 
   if (edit) {
-    return (
-      <div className="space-y-3">
-        <div className="flex items-start gap-2">
-          <div className="min-w-0 flex-1">
-            <input
-              aria-label="模板名称"
-              className="bg-settings-group focus:ring-ring h-9 w-full rounded-lg px-3 text-sm outline-none transition-shadow focus:ring-2"
-              placeholder="模板名称"
-              value={edit.name}
-              onChange={(event) => setEdit({ ...edit, name: event.target.value })}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  void save(true);
-                }
-              }}
-            />
-            <p className="text-muted-foreground mt-1 px-1 text-[11px]">
-              模板存于当前知识库 `.yanzhi/templates/`;首行 H1 在新建文档时会自动剥离
-            </p>
-          </div>
-          <div className="bg-settings-group flex rounded-lg p-1" role="radiogroup" aria-label="模板查看方式">
-            {(
-              [
-                { id: false, label: "编辑", icon: Pencil },
-                { id: true, label: "预览", icon: Eye },
-              ] as const
-            ).map(({ id, label, icon: Icon }) => (
-              <button
-                key={label}
-                type="button"
-                role="radio"
-                aria-checked={preview === id}
-                className={cn(
-                  "flex cursor-pointer items-center gap-1 rounded-md px-2 py-1.5 text-xs transition-all",
-                  preview === id
-                    ? "bg-editor text-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-                onClick={() => setPreview(id)}
-              >
-                <Icon className="size-3.5" />
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
+    const modeSwitch = (
+      <div className="bg-settings-group flex shrink-0 rounded-xl p-1" role="radiogroup" aria-label="模板查看方式">
+        {(
+          [
+            { id: false, label: "编辑", icon: Pencil },
+            { id: true, label: "预览", icon: Eye },
+          ] as const
+        ).map(({ id, label, icon: Icon }) => (
+          <button
+            key={label}
+            type="button"
+            role="radio"
+            aria-checked={preview === id}
+            className={cn(
+              "flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-xs transition-all",
+              preview === id
+                ? "bg-editor text-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+            onClick={() => {
+              syncEditorSeed();
+              setPreview(id);
+            }}
+          >
+            <Icon className="size-3.5" />
+            {label}
+          </button>
+        ))}
+      </div>
+    );
 
-        <div className="bg-editor h-[min(24rem,48vh)] overflow-y-auto rounded-xl shadow-sm">
-          {preview ? (
-            <div className="yz-editor-doc px-4 py-3" dangerouslySetInnerHTML={{ __html: mdToHtml(edit.content) }} />
-          ) : (
-            <YanzhiEditor
-              key={edit.id}
-              markdown={edit.initial}
-              onReady={(editor) => {
-                editorRef.current = editor;
-              }}
-              onMarkdownChange={(markdown) =>
-                setEdit((current) => (current ? { ...current, content: markdown } : current))
-              }
-            />
+    const nameField = (
+      <div className={fullscreen ? "w-full shrink-0" : "min-w-0 flex-1"}>
+        <input
+          aria-label="模板名称"
+          className={cn(
+            "bg-settings-control focus:ring-ring/35 w-full rounded-lg px-3 outline-none transition-shadow focus:ring-2",
+            fullscreen ? "h-9 text-sm" : "h-8 text-[13px]",
           )}
-        </div>
+          placeholder="模板名称"
+          value={edit.name}
+          onChange={(event) => setEdit({ ...edit, name: event.target.value })}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              void save(true);
+            }
+          }}
+        />
+        <p className="text-muted-foreground/80 mt-1.5 px-1 text-[11px] leading-[1.5]">
+          模板存于当前知识库 `.yanzhi/templates/`;首行 H1 在新建文档时会自动剥离
+        </p>
+      </div>
+    );
 
+    const editorSurface = (
+      <div
+        className={cn(
+          "bg-editor min-h-0 flex flex-col overflow-hidden rounded-xl",
+          fullscreen ? "flex-1" : "h-[min(34rem,58vh)]",
+          preview && "overflow-y-auto",
+        )}
+      >
+        {preview ? (
+          <div
+            className={cn("yz-editor-doc", fullscreen ? "px-8 py-6" : "px-4 py-3")}
+            dangerouslySetInnerHTML={{ __html: mdToHtml(edit.content) }}
+          />
+        ) : (
+          <YanzhiEditor
+            key={edit.id}
+            markdown={edit.seed}
+            onReady={(editor) => {
+              editorRef.current = editor;
+            }}
+            onMarkdownChange={(markdown) =>
+              setEdit((current) => (current ? { ...current, content: markdown } : current))
+            }
+          />
+        )}
+      </div>
+    );
+
+    const fullscreenButton = (
+      <Hint label={fullscreen ? "退出全屏" : "全屏编辑"}>
+        <Button
+          variant="secondary"
+          size="icon-sm"
+          className="size-7"
+          onClick={() => {
+            syncEditorSeed();
+            setFullscreen(!fullscreen);
+          }}
+        >
+          {fullscreen ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
+        </Button>
+      </Hint>
+    );
+
+    const actionBar = (
+      <>
         {(confirmCancel || confirmClose) && (
-          <div className="bg-settings-group rounded-xl p-3.5 text-xs">
+          <div className="bg-settings-group flex items-center justify-between gap-3 rounded-xl px-4 py-2.5 text-xs">
             <p className="font-medium">有未保存的模板修改,确定丢弃吗?</p>
-            <div className="mt-2 flex justify-end gap-2">
+            <div className="flex shrink-0 gap-1.5">
               <Button
                 size="sm"
                 variant="ghost"
@@ -369,6 +464,7 @@ export function TemplateWorkbench({
                 onClick={() => {
                   setEdit(null);
                   setConfirmCancel(false);
+                  setFullscreen(false);
                   onConfirmClose?.(true);
                 }}
               >
@@ -379,13 +475,16 @@ export function TemplateWorkbench({
         )}
 
         {!confirmCancel && !confirmClose && (
-          <div className="flex flex-wrap justify-end gap-2">
+          <div className="flex justify-end gap-2">
             <Button
-              variant="ghost"
+              variant="secondary"
               disabled={busy}
               onClick={() => {
                 if (dirty) setConfirmCancel(true);
-                else setEdit(null);
+                else {
+                  setEdit(null);
+                  setFullscreen(false);
+                }
               }}
             >
               {dirty ? "取消" : "返回列表"}
@@ -396,159 +495,261 @@ export function TemplateWorkbench({
             </Button>
           </div>
         )}
-      </div>
+      </>
+    );
+
+    if (!fullscreen) {
+      return (
+        <div className="space-y-3">
+          <div className="flex items-start gap-2">
+            {nameField}
+            <div className="flex shrink-0 items-center gap-1.5">
+              {modeSwitch}
+              {fullscreenButton}
+            </div>
+          </div>
+          {editorSurface}
+          {actionBar}
+        </div>
+      );
+    }
+
+    // 全屏编辑用独立 Dialog 铺满整个窗口:避开设置内容区的 max-w 与滚动容器限制,
+    // 同时保留 Radix 的焦点管理与 Esc 行为(只退出全屏,不丢弃编辑)。
+    return (
+      <Dialog
+        open={fullscreen}
+        onOpenChange={(open) => {
+          if (!open) {
+            syncEditorSeed();
+            setFullscreen(false);
+          }
+        }}
+      >
+        <DialogContent
+          showCloseButton={false}
+          overlayClassName="hidden"
+          className="fixed inset-0 z-[60] flex h-full max-h-none w-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none bg-editor p-0 shadow-none ring-0 outline-none sm:max-w-none"
+        >
+          <DialogTitle className="sr-only">全屏编辑模板</DialogTitle>
+          <DialogDescription className="sr-only">编辑模板名称与 Markdown 内容</DialogDescription>
+          <div className="flex h-full min-h-0 flex-col">
+            <header className="flex items-center justify-between gap-3 px-8 pt-6 pb-3">
+              <div className="min-w-0">
+                <h2 className="truncate text-[22px] leading-7 font-semibold tracking-[-0.02em]">编辑模板</h2>
+                <p className="text-muted-foreground mt-0.5 truncate text-[13px]">{edit.name || "未命名模板"}</p>
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                {modeSwitch}
+                {fullscreenButton}
+              </div>
+            </header>
+            <div className="flex min-h-0 flex-1 flex-col gap-2 px-8 py-2">
+              {nameField}
+              {editorSurface}
+            </div>
+            <footer className="flex items-center justify-end gap-2 px-8 pt-2 pb-6">{actionBar}</footer>
+          </div>
+        </DialogContent>
+      </Dialog>
     );
   }
 
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="bg-settings-group focus-within:ring-ring/40 flex h-9 min-w-52 flex-1 items-center gap-2 rounded-lg px-2.5 transition-shadow focus-within:ring-2">
-          <Search className="text-muted-foreground size-3.5 shrink-0" />
-          <input
-            aria-label="搜索模板"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="搜索名称或内容…"
-            className="placeholder:text-muted-foreground/60 h-full min-w-0 flex-1 bg-transparent text-xs outline-none"
-          />
-        </div>
-        {onCreateFromCurrent && (
-          <Button variant="secondary" disabled={busy} onClick={onCreateFromCurrent}>
-            <Copy className="size-3.5" />
-            从当前文档保存
-          </Button>
-        )}
-        <Button variant="secondary" disabled={busy} onClick={() => void kbBackend.openTemplatesDir(root)}>
-          <FolderOpen className="size-3.5" />
-          打开文件夹
-        </Button>
-        <Button disabled={busy} onClick={() => startCreate()}>
-          <Plus className="size-3.5" />
-          新建模板
-        </Button>
-      </div>
-
-      <div className="text-muted-foreground flex items-center gap-2 px-1 text-[11px]">
-        <span className="text-foreground/70 font-medium">{rootName(root)}</span>
-        <span>· {templates.length} 个模板</span>
-        <span>· 模板是标准 Markdown 文件</span>
-      </div>
-
-      {templates.length === 0 ? (
-        <div className="space-y-3">
-          <div className="bg-settings-group text-muted-foreground rounded-xl p-6 text-center">
-            <LayoutTemplate className="mx-auto mb-2 size-5 opacity-55" />
-            <p className="text-sm">尚无模板</p>
-            <p className="mt-1 text-xs">可以从常用骨架开始,也可以把当前文档保存为模板</p>
+    <div className="space-y-6">
+      {/* 当前知识库:模板属于本库 .yanzhi/templates/,与设置/应用级偏好区分 */}
+      <section className="space-y-2">
+        <h3 className="text-muted-foreground px-1 text-[12px] font-medium">当前知识库</h3>
+        <div className="bg-settings-group divide-settings-separator divide-y overflow-hidden rounded-xl">
+          <div className="flex min-h-11 items-center justify-between gap-3 px-4 py-2.5">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="truncate text-[13px] font-medium">{rootName(root)}</span>
+              <span className="bg-settings-control text-muted-foreground shrink-0 rounded-full px-2 py-0.5 text-[11px]">
+                {templates.length} 个模板
+              </span>
+            </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={busy}
+              onClick={() => void kbBackend.openTemplatesDir(root)}
+            >
+              <FolderOpen className="size-3.5" />
+              打开文件夹
+            </Button>
           </div>
-          <div className="grid gap-2 sm:grid-cols-3">
+        </div>
+        <p className="text-muted-foreground/80 px-1 text-[11px] leading-[1.5]">
+          模板保存在当前知识库的 .yanzhi/templates/ 中,是标准 Markdown 文件,复制知识库即可一并带走
+        </p>
+      </section>
+
+      {/* 内置骨架:空库默认展开引导;已有模板时可从「内置模板」随时再次展开 */}
+      {(templates.length === 0 || showSkeletons) && (
+        <section className="space-y-2">
+          <div className="flex min-h-6 items-center justify-between gap-3 px-1">
+            <h3 className="text-muted-foreground text-[12px] font-medium">从常用骨架开始</h3>
+            {templates.length > 0 && (
+              <Button size="xs" variant="ghost" onClick={() => setShowSkeletons(false)}>
+                收起
+              </Button>
+            )}
+          </div>
+          <div className="bg-settings-group divide-settings-separator divide-y overflow-hidden rounded-xl">
             {TEMPLATE_SKELETONS.map((skeleton) => (
               <button
                 key={skeleton.id}
                 type="button"
                 disabled={busy}
-                className="bg-settings-group hover:bg-settings-group-hover cursor-pointer rounded-xl p-3.5 text-left transition-colors"
+                className="hover:bg-settings-group-hover flex min-h-11 w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left transition-colors"
                 onClick={() => void createSkeleton(skeleton.name, skeleton.content)}
               >
-                <span className="text-foreground block text-xs font-medium">{skeleton.name}</span>
-                <span className="text-muted-foreground mt-1 block text-[10px]">{skeleton.description}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[13px] font-medium">{skeleton.name}</span>
+                  <span className="text-muted-foreground mt-0.5 block text-[11px] leading-4">
+                    {skeleton.description}
+                  </span>
+                </span>
+                <Plus className="text-muted-foreground size-3.5 shrink-0" />
               </button>
             ))}
           </div>
-        </div>
-      ) : visibleTemplates.length === 0 ? (
-        <p className="bg-settings-group text-muted-foreground rounded-xl py-8 text-center text-xs">
-          没有匹配的模板
-        </p>
-      ) : (
-        <div className="grid gap-2.5 sm:grid-cols-2">
-          {visibleTemplates.map((item) => {
-            const badges = templateBadges(item.content);
-            return (
-              <article
-                key={item.name}
-                className="bg-settings-group hover:bg-settings-group-hover flex min-h-28 flex-col rounded-xl p-3.5 transition-colors"
+          <p className="text-muted-foreground/80 px-1 text-[11px] leading-[1.5]">
+            点击任一骨架即可创建并编辑,同名模板会自动加序号,不会覆盖已有内容
+          </p>
+        </section>
+      )}
+
+      {/* 模板列表:无边框分组列表,整行进入编辑,行尾图标提供复制/删除 */}
+      <section className="space-y-2">
+        <div className="flex min-h-6 items-center justify-between gap-3 px-1">
+          <h3 className="text-muted-foreground text-[12px] font-medium">模板列表</h3>
+          <div className="flex items-center gap-1.5">
+            {onCreateFromCurrent && (
+              <Button variant="secondary" size="sm" disabled={busy} onClick={onCreateFromCurrent}>
+                <Copy className="size-3.5" />
+                从当前文档保存
+              </Button>
+            )}
+            {templates.length > 0 && (
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={busy}
+                onClick={() => setShowSkeletons((v) => !v)}
               >
-                <div className="flex min-w-0 items-start gap-2">
-                  <span className="bg-selection text-primary flex size-7 shrink-0 items-center justify-center rounded-md">
-                    <LayoutTemplate className="size-4" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <h3 className="truncate text-xs font-medium">{item.name}</h3>
-                    <p className="text-muted-foreground mt-1 line-clamp-2 text-[11px] leading-4">
-                      {templateSummary(item.content)}
-                    </p>
-                  </div>
-                </div>
+                <LayoutTemplate className="size-3.5" />
+                内置模板
+              </Button>
+            )}
+            <Button size="sm" disabled={busy} onClick={() => startCreate()}>
+              <Plus className="size-3.5" />
+              新建模板
+            </Button>
+          </div>
+        </div>
 
-                {badges.length > 0 && (
-                  <div className="mt-2 flex flex-wrap gap-1">
-                    {badges.map((badge) => (
-                      <span
-                        key={badge.label}
-                        className="bg-editor/80 text-muted-foreground rounded-full px-1.5 text-[10px] leading-4"
-                      >
-                        {badge.label}
+        {templates.length > 0 && (
+          <div className="bg-settings-control focus-within:ring-ring/35 flex h-9 items-center gap-2 rounded-lg px-3 transition-shadow focus-within:ring-2">
+            <Search className="text-muted-foreground size-3.5 shrink-0" />
+            <input
+              aria-label="搜索模板"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="搜索名称或内容…"
+              className="placeholder:text-muted-foreground/60 h-full min-w-0 flex-1 bg-transparent text-xs outline-none"
+            />
+          </div>
+        )}
+
+        {templates.length === 0 ? (
+          <div className="bg-settings-group text-muted-foreground rounded-xl px-4 py-5 text-center text-xs">
+            尚无模板,从上方骨架开始,或把当前文档保存为模板
+          </div>
+        ) : visibleTemplates.length === 0 ? (
+          <div className="bg-settings-group text-muted-foreground rounded-xl px-4 py-8 text-center text-xs">
+            没有匹配的模板
+          </div>
+        ) : (
+          <div className="bg-settings-group divide-settings-separator divide-y overflow-hidden rounded-xl">
+            {visibleTemplates.map((item) => {
+              const badges = templateBadges(item.content);
+              const confirming = confirmingDelete === item.name;
+              return (
+                <div
+                  key={item.name}
+                  className="group hover:bg-settings-group-hover flex min-h-14 items-center gap-3 px-4 py-2.5 transition-colors"
+                >
+                  <button
+                    type="button"
+                    disabled={busy || confirming}
+                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left"
+                    onClick={() => startEdit(item)}
+                  >
+                    <LayoutTemplate className="text-primary/75 size-4 shrink-0" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[13px] font-medium">{item.name}</span>
+                      <span className="text-muted-foreground mt-0.5 block truncate text-[11px] leading-4">
+                        {templateSummary(item.content)}
                       </span>
-                    ))}
-                  </div>
-                )}
+                    </span>
+                  </button>
 
-                <div className="mt-auto flex flex-wrap justify-end gap-1 pt-3">
-                  <Hint label={`编辑模板 ${item.name}`}>
-                    <Button
-                      size="icon-sm"
-                      variant="ghost"
-                      className="text-muted-foreground size-7"
-                      disabled={busy}
-                      onClick={() => startEdit(item)}
-                    >
-                      <Pencil className="size-3.5" />
-                    </Button>
-                  </Hint>
-                  <Hint label={`复制模板 ${item.name}`}>
-                    <Button
-                      size="icon-sm"
-                      variant="ghost"
-                      className="text-muted-foreground size-7"
-                      disabled={busy}
-                      onClick={() => void createCopy(item)}
-                    >
-                      <Copy className="size-3.5" />
-                    </Button>
-                  </Hint>
-                  <Hint label={`删除模板 ${item.name}`}>
-                    <Button
-                      size="icon-sm"
-                      variant="ghost"
-                      className="text-muted-foreground hover:text-destructive size-7"
-                      disabled={busy}
-                      onClick={() => setConfirmingDelete(item.name)}
-                    >
-                      <Trash2 className="size-3.5" />
-                    </Button>
-                  </Hint>
-                </div>
+                  {!confirming && <BadgeList badges={badges} />}
 
-                {confirmingDelete === item.name && (
-                  <div className="bg-destructive/10 mt-2 rounded-lg p-2.5 text-[11px]">
-                    <p className="text-destructive font-medium">删除「{item.name}」?不可恢复。</p>
-                    <div className="mt-1.5 flex justify-end gap-1">
+                  {confirming ? (
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <span className="text-destructive text-[11px]">删除?不可恢复</span>
                       <Button size="xs" variant="ghost" onClick={() => setConfirmingDelete(null)}>
                         取消
                       </Button>
-                      <Button size="xs" variant="destructive" onClick={() => void remove(item.name)}>
+                      <Button size="xs" variant="destructive" disabled={busy} onClick={() => void remove(item.name)}>
                         删除
                       </Button>
                     </div>
-                  </div>
-                )}
-              </article>
-            );
-          })}
-        </div>
-      )}
+                  ) : (
+                    <div className="flex shrink-0 items-center gap-0.5 opacity-60 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                      <Hint label={`编辑模板 ${item.name}`}>
+                        <Button
+                          size="icon-sm"
+                          variant="ghost"
+                          className="text-muted-foreground size-7"
+                          disabled={busy}
+                          onClick={() => startEdit(item)}
+                        >
+                          <Pencil className="size-3.5" />
+                        </Button>
+                      </Hint>
+                      <Hint label={`复制模板 ${item.name}`}>
+                        <Button
+                          size="icon-sm"
+                          variant="ghost"
+                          className="text-muted-foreground size-7"
+                          disabled={busy}
+                          onClick={() => void createCopy(item)}
+                        >
+                          <Copy className="size-3.5" />
+                        </Button>
+                      </Hint>
+                      <Hint label={`删除模板 ${item.name}`}>
+                        <Button
+                          size="icon-sm"
+                          variant="ghost"
+                          className="text-muted-foreground hover:text-destructive size-7"
+                          disabled={busy}
+                          onClick={() => setConfirmingDelete(item.name)}
+                        >
+                          <Trash2 className="size-3.5" />
+                        </Button>
+                      </Hint>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

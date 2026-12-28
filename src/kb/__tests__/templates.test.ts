@@ -47,16 +47,36 @@ describe("templateToContent(7.5 模板 → 新文档正文)", () => {
 });
 
 describe("模板管理辅助函数", () => {
-  it("内置骨架覆盖会议纪要 / 周报 / 阅读笔记,且不写入 H1", () => {
-    expect(TEMPLATE_SKELETONS.map((item) => item.id)).toEqual(["meeting", "weekly", "reading"]);
+  it("内置骨架覆盖常用场景,且不写入 H1", () => {
+    expect(TEMPLATE_SKELETONS.map((item) => item.id)).toEqual([
+      "meeting",
+      "weekly",
+      "reading",
+      "project",
+      "decision",
+      "idea",
+    ]);
     for (const item of TEMPLATE_SKELETONS) {
       expect(item.content.trim().length).toBeGreaterThan(0);
       expect(item.content.startsWith("# ")).toBe(false);
+      expect(item.content).toMatch(/^## /m);
+      expect(item.name.length).toBeGreaterThan(0);
+      expect(item.description.length).toBeGreaterThan(0);
+    }
+    expect(new Set(TEMPLATE_SKELETONS.map((item) => item.name)).size).toBe(TEMPLATE_SKELETONS.length);
+  });
+
+  it("每个内置骨架都带有可识别的砚知结构元素与可读摘要", () => {
+    for (const item of TEMPLATE_SKELETONS) {
+      expect(templateBadges(item.content).length).toBeGreaterThan(0);
+      expect(templateSummary(item.content)).not.toBe("空白模板");
     }
   });
 
-  it("摘要剥掉 H1 与常见 Markdown 符号", () => {
+  it("摘要优先展示章节结构,无标题时退回首段可读文本", () => {
     expect(templateSummary("# 周报\n\n## 本周进展\n\n- 完成编辑器打磨\n")).toBe("本周进展");
+    expect(templateSummary("## 基本信息\n\n## 决议\n\n## 待办\n")).toBe("基本信息 · 决议 · 待办");
+    expect(templateSummary("一段没有标题的说明\n\n- 后续内容\n")).toBe("一段没有标题的说明");
     expect(templateSummary("")).toBe("空白模板");
   });
 

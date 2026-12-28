@@ -13,7 +13,7 @@ export function templateToContent(md: string): string {
 }
 
 export interface TemplateSkeleton {
-  id: "meeting" | "weekly" | "reading";
+  id: "meeting" | "weekly" | "reading" | "project" | "decision" | "idea";
   name: string;
   description: string;
   content: string;
@@ -24,16 +24,30 @@ export const TEMPLATE_SKELETONS: TemplateSkeleton[] = [
   {
     id: "meeting",
     name: "会议纪要",
-    description: "议题 / 结论 / 待办",
+    description: "议题、决议与责任人一目了然",
     content: [
       "## 基本信息",
       "",
       "- 时间:",
+      "- 地点 / 会议链接:",
       "- 参会人:",
+      "- 关联项目:[[项目名称]]",
       "",
-      "## 讨论议题",
+      "> [!INFO] 会前准备",
+      "> 把议题和背景材料补在下方,会上聚焦结论、责任人与截止时间。",
       "",
-      "## 结论",
+      "## 议题与讨论",
+      "",
+      "### 议题一",
+      "",
+      "- 背景:",
+      "- 讨论要点:",
+      "",
+      "## 决议",
+      "",
+      "| 结论 | 负责人 | 截止时间 |",
+      "| --- | --- | --- |",
+      "|  |  |  |",
       "",
       "## 待办",
       "",
@@ -44,45 +58,61 @@ export const TEMPLATE_SKELETONS: TemplateSkeleton[] = [
   {
     id: "weekly",
     name: "周报",
-    description: "进展 / 风险 / 下周计划",
+    description: "进展、数据、风险与下周计划",
     content: [
       "## 本周进展",
       "",
       "- ",
       "",
-      "## 数据变化",
+      "## 关键数据",
       "",
-      "| 指标 | 本周 | 上周 |",
-      "| --- | ---: | ---: |",
-      "| 例 | 0 | 0 |",
+      "| 指标 | 本周 | 上周 | 变化 |",
+      "| --- | ---: | ---: | ---: |",
+      "|  |  |  |  |",
       "",
-      "## 风险与求助",
+      "## 问题与风险",
       "",
-      "> [!WARNING] 有风险时在此说明",
+      "> [!WARNING] 需要支持或存在延期风险时填写",
+      "> 影响范围:",
+      "> 建议方案:",
       "",
       "## 下周计划",
       "",
       "- [ ] ",
+      "",
+      "## 相关文档",
+      "",
+      "- [[上周周报]]",
       "",
     ].join("\n"),
   },
   {
     id: "reading",
     name: "阅读笔记",
-    description: "摘录 / 思考 / 行动",
+    description: "摘录、思考与可落地的行动",
     content: [
       "## 文献信息",
       "",
       "- 标题:",
       "- 作者:",
+      "- 出版 / 年份:",
+      "- 所属书单:[[阅读清单]]",
+      "",
+      "## 一句话概括",
       "",
       "## 核心观点",
       "",
+      "- ",
+      "- ",
+      "",
       "## 重要摘录",
       "",
-      "> ",
+      "> 摘录原文,并注明页码或章节。",
       "",
       "## 我的思考",
+      "",
+      "- 与已有认知的冲突或印证:",
+      "- 可以迁移到哪些场景:",
       "",
       "## 后续行动",
       "",
@@ -90,12 +120,91 @@ export const TEMPLATE_SKELETONS: TemplateSkeleton[] = [
       "",
     ].join("\n"),
   },
+  {
+    id: "project",
+    name: "项目计划",
+    description: "目标、里程碑与风险依赖",
+    content: [
+      "## 目标与范围",
+      "",
+      "> [!INFO] 一句话说清要达成什么,以及明确不做什么",
+      "",
+      "## 里程碑",
+      "",
+      "| 阶段 | 交付物 | 计划时间 | 状态 |",
+      "| --- | --- | --- | --- |",
+      "|  |  |  | 待开始 |",
+      "",
+      "## 任务清单",
+      "",
+      "- [ ] ",
+      "",
+      "## 风险与依赖",
+      "",
+      "> [!CAUTION] 外部依赖、阻塞项与应对预案",
+      "",
+      "## 相关资料",
+      "",
+      "- [[项目主页]]",
+      "",
+    ].join("\n"),
+  },
+  {
+    id: "decision",
+    name: "决策记录",
+    description: "背景、方案对比与结论",
+    content: [
+      "## 背景",
+      "",
+      "## 待决问题",
+      "",
+      "## 方案对比",
+      "",
+      "| 方案 | 优点 | 代价 | 适用场景 |",
+      "| --- | --- | --- | --- |",
+      "| 方案 A |  |  |  |",
+      "| 方案 B |  |  |  |",
+      "",
+      "## 结论",
+      "",
+      "> [!SUCCESS] 选定方案与理由",
+      "",
+      "## 影响与后续",
+      "",
+      "- [ ] ",
+      "",
+    ].join("\n"),
+  },
+  {
+    id: "idea",
+    name: "灵感速记",
+    description: "先记下来,再慢慢展开",
+    content: [
+      "## 一句话灵感",
+      "",
+      "## 触发场景",
+      "",
+      "## 展开想法",
+      "",
+      "- ",
+      "",
+      "## 参考与关联",
+      "",
+      "> 记下来源、参考链接或相关文档:[[相关主题]]",
+      "",
+    ].join("\n"),
+  },
 ];
 
-/** 模板卡片摘要:剥掉 H1 后取第一段可读文本,避免列表变成 Markdown 符号堆。 */
+/** 模板列表摘要:优先展示前 3 个章节标题,让结构一眼可见;无标题则取首段可读文本。 */
 export function templateSummary(md: string): string {
-  const body = templateToContent(md)
-    .split("\n")
+  const lines = templateToContent(md).split("\n");
+  const headings = lines
+    .map((line) => /^##\s+(.+)$/.exec(line)?.[1]?.trim())
+    .filter((text): text is string => !!text)
+    .slice(0, 3);
+  if (headings.length > 0) return headings.join(" · ").slice(0, 48);
+  const body = lines
     .map((line) =>
       line
         .replace(/^\s*(?:[-*+]|\d+\.)\s*/, "")

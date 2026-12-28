@@ -46,6 +46,12 @@ describe("settings 解析(PRD §8)", () => {
     const moon = deskPresetOf("moon");
     expect(moon.name).toBe("月白");
     expect(moon.light.workspace).toBe(moon.light.editor);
+    // 纸色随台面成套变化,但保持极浅低饱和,避免破坏正文/Callout/代码块对比度
+    expect(new Set(DESK_PRESETS.map((p) => p.light.editor)).size).toBeGreaterThanOrEqual(4);
+    for (const p of DESK_PRESETS) {
+      const lightness = Number(/^hsl\(\s*[\d.]+\s+[\d.]+%\s+([\d.]+)%/.exec(p.light.editor)?.[1]);
+      expect(lightness, `${p.id} light.editor`).toBeGreaterThanOrEqual(97);
+    }
   });
   it("主色预设:合法 id 直读,未知/异型回默认苔绿", () => {
     expect(parseSettings('{"accent":"violet"}').accent).toBe("violet");
@@ -59,9 +65,13 @@ describe("settings 解析(PRD §8)", () => {
   it("accentVarsOf:预设按明暗取变体,自定义 hex 走 customAccent(无 --link),未知 id 回默认苔绿", () => {
     const greenLight = accentVarsOf("green", null, false);
     const greenDark = accentVarsOf("green", null, true);
-    expect(greenLight["--primary"]).toBe("hsl(152 62% 36%)");
-    expect(greenLight["--link"]).toBe("hsl(152 62% 30%)");
-    expect(greenDark["--primary"]).toBe("hsl(152 58% 50%)");
+    expect(greenLight["--primary"]).toBe("hsl(154 46% 40%)");
+    expect(greenLight["--link"]).toBe("hsl(154 46% 34%)");
+    expect(greenDark["--primary"]).toBe("hsl(154 50% 52%)");
+    expect(greenDark["--link"]).toBe("hsl(154 50% 60%)");
+    for (const p of ACCENT_PRESETS) {
+      expect(p.dark["--link"], `${p.id} dark link`).not.toBe(p.light["--link"]);
+    }
     expect(accentVarsOf("nope", null, false)["--primary"]).toBe(greenLight["--primary"]);
     expect(accentVarsOf("violet", null, false)["--primary"]).toBe(accentPresetOf("violet").light["--primary"]);
     const custom = accentVarsOf("green", "#2e8b57", false);
@@ -258,6 +268,19 @@ describe("applyTheme 主色覆盖(浅/深两套)", () => {
         expect(p.light[key], `${p.id} light ${key}`).toMatch(/^hsl\(/);
         expect(p.dark[key], `${p.id} dark ${key}`).toMatch(/^hsl\(/);
       }
+    }
+  });
+  it("编辑纸色随台面预设成套生效,卡片与平铺一致", () => {
+    for (const uiStyle of ["card", "flat"] as const) {
+      applyTheme({ ...DEFAULT_SETTINGS, uiStyle, desk: "warm" }, false);
+      expect(document.documentElement.style.getPropertyValue("--editor")).toBe(
+        deskPresetOf("warm").light.editor,
+      );
+      expect(document.documentElement.style.getPropertyValue("--sidebar")).toBe(
+        uiStyle === "flat"
+          ? deskPresetOf("warm").light.workspace
+          : deskPresetOf("warm").light.sidebar,
+      );
     }
   });
   it("V3 主题参数写入编辑器 CSS 变量,自定义色覆盖主色", () => {
