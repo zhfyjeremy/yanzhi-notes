@@ -234,20 +234,24 @@ export function TrashDialog({
         onOpenChange(value);
       }}
     >
-      <DialogContent className="sm:max-w-[560px]">
-        <DialogHeader>
-          <DialogTitle>回收站</DialogTitle>
-          <DialogDescription>删除的文档与文件夹会保留在这里,直到你恢复或彻底删除。</DialogDescription>
+      <DialogContent className="sm:max-w-[600px]">
+        <DialogHeader className="gap-1.5 pb-1">
+          <DialogTitle className="text-[22px] leading-7 font-semibold tracking-[-0.02em]">
+            回收站
+          </DialogTitle>
+          <DialogDescription className="text-[13px] leading-[1.55]">
+            删除的文档与文件夹会保留在这里,直到你恢复或彻底删除。
+          </DialogDescription>
         </DialogHeader>
 
         {conflict !== null && (
-          <div className="bg-selection ring-primary/10 rounded-lg p-3 text-xs ring-1">
+          <div className="bg-settings-group rounded-xl p-3.5 text-xs">
             <p className="font-medium">「{conflict}」原位置已存在同名条目</p>
             <div className="mt-2 flex flex-wrap gap-2">
               <Button size="sm" disabled={busy} onClick={() => void tryRestore(conflict, "overwrite")}>
                 恢复并覆盖
               </Button>
-              <Button size="sm" variant="outline" disabled={busy} onClick={() => void tryRestore(conflict, "rename")}>
+              <Button size="sm" variant="secondary" disabled={busy} onClick={() => void tryRestore(conflict, "rename")}>
                 恢复为新名称
               </Button>
               <Button size="sm" variant="ghost" onClick={() => setConflict(null)}>
@@ -258,9 +262,9 @@ export function TrashDialog({
         )}
 
         <div className="space-y-3">
-          {/* 工具条:填充式搜索框(不再加一层边框)+ 安静的全选 */}
+          {/* 工具条:无边框填充底搜索 + 安静的无边框全选(macOS 系统设置式) */}
           <div className="flex items-center gap-2">
-            <div className="bg-hover/60 focus-within:bg-hover flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2.5 transition-colors focus-within:ring-1 focus-within:ring-ring/40">
+            <div className="bg-settings-control hover:bg-settings-control-hover focus-within:bg-settings-control flex h-9 min-w-0 flex-1 items-center gap-2 rounded-xl px-3 transition-colors focus-within:ring-2 focus-within:ring-ring/35">
               <Search className="text-muted-foreground/70 size-3.5 shrink-0" />
               <input
                 value={query}
@@ -299,24 +303,25 @@ export function TrashDialog({
             </Button>
           </div>
 
-          {/* 列表贴边铺满:发丝分隔 + 选中左色条,不再「盒子套卡片」 */}
-          <div className="-mx-5 max-h-[min(24rem,52vh)] min-h-40 overflow-y-auto border-y border-border-subtle">
-            {confirming === CONFIRM_ALL && (
-              <div className="border-destructive/15 bg-destructive/5 border-b px-5 py-3 text-xs">
-                <p className="text-destructive font-medium">
-                  彻底清空回收站?共 {roots.length} 项,无法恢复。
-                </p>
-                <div className="mt-2 flex justify-end gap-2">
-                  <Button size="sm" variant="ghost" onClick={() => setConfirming(null)}>
-                    取消
-                  </Button>
-                  <Button size="sm" variant="destructive" disabled={busy} onClick={() => void doPurge(CONFIRM_ALL)}>
-                    清空
-                  </Button>
-                </div>
+          {/* 清空确认作为独立无边框填充面,不与列表分组面嵌套 */}
+          {confirming === CONFIRM_ALL && (
+            <div className="bg-destructive/10 rounded-xl px-4 py-3 text-xs">
+              <p className="text-destructive font-medium">
+                彻底清空回收站?共 {roots.length} 项,无法恢复。
+              </p>
+              <div className="mt-2 flex justify-end gap-2">
+                <Button size="sm" variant="ghost" onClick={() => setConfirming(null)}>
+                  取消
+                </Button>
+                <Button size="sm" variant="destructive" disabled={busy} onClick={() => void doPurge(CONFIRM_ALL)}>
+                  清空
+                </Button>
               </div>
-            )}
+            </div>
+          )}
 
+          {/* 无边框圆角分组面 + 发丝行分隔,浅底选中不加左色条 */}
+          <div className="bg-settings-group max-h-[min(24rem,52vh)] min-h-40 overflow-y-auto rounded-xl">
             {entries.length === 0 ? (
               <div className="text-muted-foreground flex min-h-40 flex-col items-center justify-center gap-1.5 px-6 py-8 text-center">
                 <Trash2 className="size-5 opacity-40" />
@@ -335,7 +340,7 @@ export function TrashDialog({
                 </button>
               </div>
             ) : (
-              <ul className="divide-border-subtle divide-y" aria-label="回收站条目">
+              <ul className="divide-settings-separator divide-y" aria-label="回收站条目">
                 {visibleEntries.map((entry) => {
                   const isSelected = selected.has(entry.path);
                   return (
@@ -351,7 +356,6 @@ export function TrashDialog({
                             ctrlKey: event.ctrlKey,
                           })
                         }
-                        onDoubleClick={() => !actionDisabled && void tryRestore(entry.path)}
                         onKeyDown={(event) => {
                           if (event.key === "Enter" && event.target === event.currentTarget) {
                             event.preventDefault();
@@ -359,19 +363,16 @@ export function TrashDialog({
                           }
                         }}
                         className={cn(
-                          "group relative flex h-11 cursor-pointer items-center gap-3 px-5 outline-none transition-colors",
+                          "group flex min-h-11 cursor-pointer items-center gap-3 px-4 py-2 outline-none transition-colors",
                           "focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset",
                           confirming === entry.path
-                            ? "bg-destructive/5"
+                            ? "bg-destructive/10"
                             : isSelected
-                              ? "bg-selection"
-                              : "hover:bg-hover/70 focus-visible:bg-hover/70",
+                              ? "bg-selection/70 hover:bg-selection/70"
+                              : "hover:bg-settings-group-hover focus-visible:bg-settings-group-hover",
                           actionDisabled && "opacity-60",
                         )}
                       >
-                        {isSelected && (
-                          <span aria-hidden className="bg-primary absolute inset-y-0 left-0 w-0.5" />
-                        )}
                         <button
                           type="button"
                           aria-label={isSelected ? `取消选择「${entry.path}」` : `选择「${entry.path}」`}
@@ -417,13 +418,29 @@ export function TrashDialog({
                           </span>
                         )}
 
+                        {/* 单条恢复的显式入口:悬停/键盘聚焦浮现,不依赖双击这类隐藏操作 */}
+                        <Hint label="恢复此条目">
+                          <button
+                            type="button"
+                            aria-label={`恢复「${entry.path}」`}
+                            disabled={actionDisabled}
+                            className="text-muted-foreground/60 hover:bg-settings-control hover:text-primary focus-visible:opacity-100 group-hover:opacity-100 flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-lg opacity-0 transition-all disabled:opacity-0"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              void tryRestore(entry.path);
+                            }}
+                          >
+                            <Undo2 className="size-4" />
+                          </button>
+                        </Hint>
+
                         <DropdownMenu>
                           <Hint label="条目操作">
                             <DropdownMenuTrigger asChild>
                               <button
                                 type="button"
                                 aria-label={`操作「${entry.path}」`}
-                                className="text-muted-foreground/50 hover:bg-hover hover:text-foreground flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md"
+                                className="text-muted-foreground/50 hover:bg-settings-control hover:text-foreground flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-lg"
                                 onClick={(event) => event.stopPropagation()}
                               >
                                 <MoreHorizontal className="size-4" />
@@ -455,7 +472,7 @@ export function TrashDialog({
                       </div>
 
                       {confirming === entry.path && (
-                        <div className="bg-destructive/5 px-5 py-3 text-xs">
+                        <div className="bg-destructive/10 px-4 py-3 text-xs">
                           <p className="text-destructive">
                             彻底删除「{basenameOf(entry.path)}」?
                             {entry.isDir ? ` 其中 ${entry.docs} 篇文档也会一并删除。` : " "}
@@ -494,7 +511,7 @@ export function TrashDialog({
             <span />
           )}
           <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => onOpenChange(false)}>
+            <Button variant="secondary" onClick={() => onOpenChange(false)}>
               关闭
             </Button>
             <Button disabled={busy || selected.size === 0} onClick={() => void restoreSelected()}>

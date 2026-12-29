@@ -149,17 +149,26 @@ export function OrphanMetaDialog({
 
   const allSelected = entries.length > 0 && entries.every((e) => selected.has(e.path));
 
-  const claimSameName = () => {
+  /** 与批量认领共用同一套同名分配,保证行内标记与实际认领结果一致 */
+  const sameNameTargetByPath = useMemo(() => {
     const used = new Set<string>();
-    const pairs: { entry: OrphanMetaEntry; targetRel: string }[] = [];
-    for (const e of entries.filter((item) => selected.has(item.path))) {
+    const targets = new Map<string, string>();
+    for (const e of entries) {
+      if (!selected.has(e.path)) continue;
       const target = candidatesOf(tree, e.isDir, basenameOf(e.path)).find(
         (candidate) => candidate.sameBasename && !used.has(candidate.path),
       );
       if (!target) continue;
       used.add(target.path);
-      pairs.push({ entry: e, targetRel: target.path });
+      targets.set(e.path, target.path);
     }
+    return targets;
+  }, [entries, tree, selected]);
+
+  const claimSameName = () => {
+    const pairs = entries
+      .filter((e) => sameNameTargetByPath.has(e.path))
+      .map((e) => ({ entry: e, targetRel: sameNameTargetByPath.get(e.path)! }));
     if (!pairs.length) {
       setNotice("所选条目没有可用的同名目标");
       return;
@@ -184,21 +193,23 @@ export function OrphanMetaDialog({
         onOpenChange(v);
       }}
     >
-      <DialogContent className="sm:max-w-[560px]">
-        <DialogHeader>
-          <DialogTitle>未识别条目</DialogTitle>
-          <DialogDescription>
+      <DialogContent className="sm:max-w-[600px]">
+        <DialogHeader className="gap-1.5 pb-1">
+          <DialogTitle className="text-[22px] leading-7 font-semibold tracking-[-0.02em]">
+            未识别条目
+          </DialogTitle>
+          <DialogDescription className="text-[13px] leading-[1.55]">
             {entries.length === 0
               ? "没有需要整理的偏好记录。"
               : `${entries.length} 条偏好记录已与磁盘脱节 · 认领到现有路径,或丢弃`}
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-2">
+        <div className="space-y-3">
           {entries.length > 0 && (
             <div className="flex items-center gap-2">
               <Button
-                variant="outline"
+                variant="secondary"
                 size="sm"
                 className="h-8"
                 disabled={actionLocked}
@@ -209,11 +220,11 @@ export function OrphanMetaDialog({
                 {allSelected ? "取消全选" : "全选"}
               </Button>
               {selected.size > 0 && (
-                <div className="bg-selection ring-primary/10 flex min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs ring-1">
+                <div className="bg-settings-group flex min-w-0 flex-1 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs">
                   <span className="text-primary mr-auto shrink-0 font-medium">已选 {selected.size}</span>
                   <Button
                     size="sm"
-                    variant="ghost"
+                    variant="secondary"
                     className="h-7 px-2"
                     disabled={actionLocked}
                     onClick={claimSameName}
@@ -237,7 +248,7 @@ export function OrphanMetaDialog({
           )}
 
           {confirmDiscard && (
-            <div className="border-destructive/30 bg-destructive/5 rounded-lg border p-3 text-xs">
+            <div className="bg-destructive/10 rounded-xl px-4 py-3 text-xs">
               <p className="text-destructive font-medium">
                 丢弃所选 {selected.size} 条偏好记录?不会改动任何文件。
               </p>
@@ -262,17 +273,18 @@ export function OrphanMetaDialog({
           )}
 
           {notice && (
-            <p className="text-muted-foreground rounded-md bg-hover px-2.5 py-1.5 text-[11px]">{notice}</p>
+            <p className="text-muted-foreground bg-settings-group rounded-xl px-3 py-2 text-[11px]">{notice}</p>
           )}
 
-          <div className="border-border-subtle bg-sidebar max-h-[min(24rem,52vh)] min-h-40 overflow-y-auto rounded-lg border p-2">
+          {/* 无边框圆角分组面 + 发丝行分隔,行与认领面板靠填充面区分层级 */}
+          <div className="bg-settings-group max-h-[min(24rem,52vh)] min-h-40 overflow-y-auto rounded-xl">
             {entries.length === 0 ? (
-              <div className="text-muted-foreground flex min-h-32 flex-col items-center justify-center rounded-lg border border-dashed border-border-subtle p-4 text-center">
-                <Unlink className="mb-1.5 size-4 opacity-55" />
+              <div className="text-muted-foreground flex min-h-40 flex-col items-center justify-center gap-1.5 px-6 py-8 text-center">
+                <Unlink className="size-5 opacity-45" />
                 <p className="text-xs">没有未识别条目了</p>
               </div>
             ) : (
-              <ul className="space-y-1">
+              <ul className="divide-settings-separator divide-y" aria-label="未识别条目">
                 {entries.map((e) => {
                   const isClaiming = claiming === e.path;
                   const isDiscarding = discarding === e.path;
@@ -284,10 +296,13 @@ export function OrphanMetaDialog({
                     <li key={e.path}>
                       <div
                         className={cn(
-                          "group border-border-subtle bg-raised/55 hover:border-primary/25 flex items-center gap-2.5 rounded-lg border p-2 transition-colors",
-                          isSelected && "bg-selection border-primary/25 ring-primary/10 ring-1",
-                          (isClaiming || isDiscarding) && "border-primary/30",
-                          isDiscarding && "border-destructive/35 bg-destructive/5",
+                          "group flex min-h-11 items-center gap-2.5 px-4 py-2 transition-colors",
+                          isSelected
+                            ? "bg-selection/70 hover:bg-selection/70"
+                            : isClaiming || isDiscarding
+                              ? "bg-settings-group-hover"
+                              : "hover:bg-settings-group-hover",
+                          isDiscarding && "bg-destructive/10",
                           actionLocked && !isClaiming && !isDiscarding && "opacity-65",
                         )}
                       >
@@ -308,8 +323,9 @@ export function OrphanMetaDialog({
 
                         <span
                           className={cn(
-                            "flex size-7 shrink-0 items-center justify-center rounded-md",
-                            e.isDir ? "bg-selection text-primary" : "bg-hover text-muted-foreground",
+                            "flex size-7 shrink-0 items-center justify-center rounded-lg",
+                            "bg-settings-control",
+                            e.isDir ? "text-primary" : "text-muted-foreground",
                           )}
                         >
                           {e.isDir ? <FolderOpen className="size-4" /> : <FileText className="size-4" />}
@@ -324,13 +340,26 @@ export function OrphanMetaDialog({
                             {chips.map((chip) => (
                               <span
                                 key={chip}
-                                className="bg-hover text-muted-foreground shrink-0 rounded px-1 py-px"
+                                className="bg-settings-control text-muted-foreground shrink-0 rounded px-1 py-px"
                               >
                                 {chip}
                               </span>
                             ))}
                           </span>
                         </span>
+
+                        {isSelected && (
+                          <span
+                            className={cn(
+                              "shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium",
+                              sameNameTargetByPath.has(e.path)
+                                ? "bg-primary/10 text-primary"
+                                : "bg-settings-control text-muted-foreground",
+                            )}
+                          >
+                            {sameNameTargetByPath.has(e.path) ? "同名可认领" : "无同名目标"}
+                          </span>
+                        )}
 
                         <Button
                           size="sm"
@@ -360,11 +389,11 @@ export function OrphanMetaDialog({
                       </div>
 
                       {isClaiming && entry && (
-                        <div className="border-border-subtle bg-raised mt-1 space-y-2 rounded-lg border p-2.5">
+                        <div className="bg-settings-group-hover space-y-2.5 rounded-xl px-4 py-3">
                           <p className="text-muted-foreground text-[11px]">
                             把偏好合并到库内{entry.isDir ? "文件夹" : "文档"}
                           </p>
-                          <div className="border-border-subtle bg-sidebar focus-within:border-ring flex h-8 items-center gap-2 rounded-md border px-2">
+                          <div className="bg-settings-control hover:bg-settings-control-hover focus-within:bg-settings-control flex h-9 items-center gap-2 rounded-xl px-3 transition-colors focus-within:ring-2 focus-within:ring-ring/35">
                             <Search className="text-muted-foreground size-3.5 shrink-0" />
                             <input
                               autoFocus
@@ -389,7 +418,7 @@ export function OrphanMetaDialog({
                               <li key={c.path}>
                                 <button
                                   type="button"
-                                  className="hover:bg-hover flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left"
+                                  className="hover:bg-settings-control-hover flex w-full cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-left"
                                   onClick={() => {
                                     onClaim(entry, c.path);
                                     setClaiming(null);
@@ -399,9 +428,8 @@ export function OrphanMetaDialog({
                                   <span
                                     className={cn(
                                       "flex size-6 shrink-0 items-center justify-center rounded-md",
-                                      entry.isDir
-                                        ? "bg-selection text-primary"
-                                        : "bg-hover text-muted-foreground",
+                                      "bg-settings-control",
+                                      entry.isDir ? "text-primary" : "text-muted-foreground",
                                     )}
                                   >
                                     {entry.isDir ? (
@@ -446,7 +474,7 @@ export function OrphanMetaDialog({
                       )}
 
                       {isDiscarding && (
-                        <div className="border-destructive/30 bg-destructive/5 mt-1 rounded-lg border p-3 text-xs">
+                        <div className="bg-destructive/10 px-4 py-3 text-xs">
                           <p className="text-destructive font-medium">
                             丢弃「{basenameOf(e.path)}」的偏好记录?仅清除排序等偏好,不影响任何文件。
                           </p>
@@ -476,7 +504,7 @@ export function OrphanMetaDialog({
         </div>
 
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+          <Button variant="secondary" onClick={() => onOpenChange(false)}>
             关闭
           </Button>
         </DialogFooter>

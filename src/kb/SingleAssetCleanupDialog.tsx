@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { HardDrive, LoaderCircle, Trash2 } from "lucide-react";
+import { CheckSquare2, HardDrive, LoaderCircle, Square, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import {
   Dialog,
   DialogContent,
@@ -35,12 +36,14 @@ export function SingleAssetCleanupDialog({
   const [busy, setBusy] = useState(false);
   const [total, setTotal] = useState(0);
   const [unused, setUnused] = useState<string[]>([]);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [notice, setNotice] = useState("");
   const [confirming, setConfirming] = useState(false);
 
   const scan = async () => {
     setScanning(true);
     setNotice("");
+    setSelected(new Set());
     try {
       const result = await listUnused();
       setTotal(result.files.length);
@@ -60,6 +63,7 @@ export function SingleAssetCleanupDialog({
     else {
       setTotal(0);
       setUnused([]);
+      setSelected(new Set());
       setNotice("");
       setConfirming(false);
     }
@@ -67,11 +71,23 @@ export function SingleAssetCleanupDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
+  const toggleSelected = (name: string) => {
+    setConfirming(false);
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(name)) next.delete(name);
+      else next.add(name);
+      return next;
+    });
+  };
+
+  const allSelected = unused.length > 0 && unused.every((name) => selected.has(name));
+
   const doRemove = async () => {
-    if (!unused.length) return;
+    if (!selected.size) return;
     setBusy(true);
     try {
-      const removed = await remove(unused);
+      const removed = await remove([...selected]);
       await scan();
       setNotice(`已清理 ${removed} 个未引用文件`);
     } catch (e) {
@@ -83,64 +99,114 @@ export function SingleAssetCleanupDialog({
 
   return (
     <Dialog open={open} onOpenChange={(v) => !busy && onOpenChange(v)}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>清理未引用图片</DialogTitle>
-          <DialogDescription>
+      <DialogContent className="sm:max-w-[560px]">
+        <DialogHeader className="gap-1.5 pb-1">
+          <DialogTitle className="text-[22px] leading-7 font-semibold tracking-[-0.02em]">
+            清理未引用图片
+          </DialogTitle>
+          <DialogDescription className="text-[13px] leading-[1.55]">
             「{folderName}」里没有被这篇正文引用的图片和附件。删除后无法恢复,正文不受影响。
           </DialogDescription>
         </DialogHeader>
 
-        <div className="border-border-subtle rounded-lg border">
-          <div className="bg-hover flex items-center gap-2 border-b border-border-subtle px-3 py-2 text-xs">
-            {scanning ? <LoaderCircle className="size-4 animate-spin" /> : <HardDrive className="size-4" />}
+        {/* 无边框圆角分组面 + 发丝行分隔,逐项勾选后再确认删除 */}
+        <div className="bg-settings-group divide-settings-separator divide-y overflow-hidden rounded-xl">
+          <div className="text-muted-foreground flex items-center gap-2 px-4 py-2.5 text-xs">
+            {scanning ? <LoaderCircle className="size-3.5 animate-spin" /> : <HardDrive className="size-3.5" />}
             <span>{scanning ? "正在扫描…" : `文件 ${total} 个,未引用 ${unused.length} 个`}</span>
+            {unused.length > 0 && !scanning && (
+              <Button
+                size="sm"
+                variant="ghost"
+                className="text-primary ml-auto h-7 px-2"
+                disabled={busy}
+                onClick={() => setSelected(allSelected ? new Set() : new Set(unused))}
+              >
+                {allSelected ? "取消全选" : "全选"}
+              </Button>
+            )}
           </div>
-          <div className="max-h-48 overflow-y-auto p-1.5">
+          <div className="max-h-48 overflow-y-auto">
             {unused.length === 0 ? (
-              <p className="text-muted-foreground py-6 text-center text-xs">
+              <p className="text-muted-foreground py-8 text-center text-xs">
                 {scanning ? "请稍候" : "没有可清理的文件"}
               </p>
             ) : (
-              unused.map((name) => (
-                <div key={name} className="text-muted-foreground truncate rounded px-2 py-1 text-xs" title={name}>
-                  {name}
-                </div>
-              ))
+              <ul className="divide-settings-separator divide-y" aria-label="未引用图片">
+                {unused.map((name) => {
+                  const checked = selected.has(name);
+                  return (
+                    <li key={name}>
+                      <button
+                        type="button"
+                        aria-pressed={checked}
+                        aria-label={`${checked ? "取消选择" : "选择"}「${name}」`}
+                        disabled={busy}
+                        className={cn(
+                          "flex w-full cursor-pointer items-center gap-2.5 px-4 py-2 text-left text-xs transition-colors",
+                          checked
+                            ? "bg-selection/70 text-foreground hover:bg-selection/70"
+                            : "text-muted-foreground hover:bg-settings-group-hover",
+                          busy && "opacity-60",
+                        )}
+                        onClick={() => toggleSelected(name)}
+                      >
+                        <span
+                          className={cn(
+                            "flex size-5 shrink-0 items-center justify-center",
+                            checked ? "text-primary" : "text-muted-foreground/60",
+                          )}
+                        >
+                          {checked ? (
+                            <CheckSquare2 className="size-4" strokeWidth={2} />
+                          ) : (
+                            <Square className="size-4" strokeWidth={1.75} />
+                          )}
+                        </span>
+                        <span className="min-w-0 flex-1 truncate" title={name}>
+                          {name}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
             )}
           </div>
         </div>
 
-        {confirming && unused.length > 0 && (
-          <div className="border-destructive/30 bg-destructive/5 rounded-md border p-2 text-xs">
-            <p className="text-destructive">确认永久删除这 {unused.length} 个文件?此操作不可恢复。</p>
-            <div className="mt-2 flex justify-end gap-1.5">
-              <Button size="sm" variant="ghost" className="h-6 px-2 text-xs" onClick={() => setConfirming(false)}>
+        {confirming && selected.size > 0 && (
+          <div className="bg-destructive/10 rounded-xl px-4 py-3 text-xs">
+            <p className="text-destructive">确认永久删除这 {selected.size} 个文件?此操作不可恢复。</p>
+            <div className="mt-2 flex justify-end gap-2">
+              <Button size="sm" variant="ghost" onClick={() => setConfirming(false)}>
                 取消
               </Button>
-              <Button size="sm" variant="destructive" className="h-6 px-2 text-xs" disabled={busy} onClick={() => void doRemove()}>
+              <Button size="sm" variant="destructive" disabled={busy} onClick={() => void doRemove()}>
                 确认清理
               </Button>
             </div>
           </div>
         )}
 
-        {notice && <p className="text-muted-foreground text-[11px]">{notice}</p>}
+        {notice && (
+          <p className="text-muted-foreground bg-settings-group rounded-xl px-3 py-2 text-[11px]">{notice}</p>
+        )}
 
         <DialogFooter>
           <Button variant="ghost" disabled={busy} onClick={() => onOpenChange(false)}>
             关闭
           </Button>
-          <Button variant="outline" disabled={busy || scanning} onClick={() => void scan()}>
+          <Button variant="secondary" disabled={busy || scanning} onClick={() => void scan()}>
             重新扫描
           </Button>
           <Button
             variant="destructive"
-            disabled={busy || scanning || !unused.length}
+            disabled={busy || scanning || selected.size === 0}
             onClick={() => setConfirming(true)}
           >
             <Trash2 className="size-3.5" />
-            {busy ? "清理中…" : `清理 ${unused.length} 个`}
+            {busy ? "清理中…" : selected.size > 0 ? `清理 ${selected.size} 个` : "清理所选"}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -47,7 +47,15 @@
       "resources/one-dark-pro-highlight.theme": "resources/one-dark-pro-highlight.theme",
       "resources/monokai-highlight.theme": "resources/monokai-highlight.theme",
       "resources/dracula-highlight.theme": "resources/dracula-highlight.theme",
-      "resources/night-owl-highlight.theme": "resources/night-owl-highlight.theme"
+      "resources/night-owl-highlight.theme": "resources/night-owl-highlight.theme",
+      "resources/yanzhi-template-sample.docx": "resources/yanzhi-template-sample.docx",
+      "resources/yanzhi-plain-template-sample.docx": "resources/yanzhi-plain-template-sample.docx",
+      "resources/github-light-template-sample.docx": "resources/github-light-template-sample.docx",
+      "resources/github-dark-template-sample.docx": "resources/github-dark-template-sample.docx",
+      "resources/one-dark-pro-template-sample.docx": "resources/one-dark-pro-template-sample.docx",
+      "resources/monokai-template-sample.docx": "resources/monokai-template-sample.docx",
+      "resources/dracula-template-sample.docx": "resources/dracula-template-sample.docx",
+      "resources/night-owl-template-sample.docx": "resources/night-owl-template-sample.docx"
     },
     "macOS": {
       "infoPlist": "Info.plist",

@@ -6,6 +6,8 @@ import { CircleCheck, FileText, FileX, Folder, FolderOpen, Loader2, Sparkles, X 
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Hint } from "@/components/hint";
+import { cn } from "@/lib/utils";
+import { WindowChrome, type MenuAction, type WindowMenuState } from "@/components/WindowChrome";
 import { YanzhiEditor } from "./editor/YanzhiEditor";
 import { insertImage } from "./editor/extensions/image-card";
 import type { WikiDocRef } from "./editor/wiki-link-command";
@@ -33,6 +35,8 @@ import { compressImageFile, isImageFile, isImagePath } from "./kb/image-compress
 import { accentVarsOf, useSettings } from "./settings";
 import type { CodeThemeId, DocxCodeThemeMode } from "./settings";
 import { useAiSession } from "./ai/useAiSession";
+import { AiChatPanel } from "./ai/AiChatPanel";
+import { AiFab } from "./ai/AiFab";
 import { useTitleAiSession } from "./ai/useTitleAiSession";
 import { TitleAiControl } from "./ai/TitleAiControl";
 import { buildTitleContext, markdownFingerprint } from "./ai/title-suggest";
@@ -613,6 +617,18 @@ function App() {
   const wikiDocsForAiRef = useRef<import("./editor/wiki-link-command").WikiDocRef[]>([]);
   const aiSession = useAiSession(settings, promptAiSetup, showToast, () => wikiDocsForAiRef.current);
   const titleAi = useTitleAiSession(settings, promptAiSetup, showToast);
+  /** 右侧 AI 面板(PRD §7.8 辅助项):会话级开关,关闭 AI 总开关时自动收起 */
+  const [aiPanelOpen, setAiPanelOpen] = useState(false);
+  /** 加宽态:至少占窗口一半,便于长回复阅读与连续追问 */
+  const [aiPanelWide, setAiPanelWide] = useState(false);
+  const [aiPanelHost, setAiPanelHost] = useState<string | null>(null);
+  const aiPanelCancelRef = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    if (!settings.aiEnabled) {
+      setAiPanelOpen(false);
+      setAiPanelHost(null);
+    }
+  }, [settings.aiEnabled]);
 
   const confirmSingleAssets = useCallback(() => {
     if (singleAssetsAllowedRef.current) return Promise.resolve(true);
@@ -1236,6 +1252,18 @@ function App() {
   onKbMenuRef.current = (payload) => {
     void (async () => {
       const { action, root, key, value, doc, path } = payload;
+      // Windows 自绘菜单的窗口级动作(原生菜单无此事件);复用既有关闭确认链路
+      if (action === "close-window") {
+        if (isTauriEnv()) {
+          const { getCurrentWindow } = await import("@tauri-apps/api/window");
+          await getCurrentWindow().close().catch(console.error);
+        }
+        return;
+      }
+      if (action === "quit") {
+        await requestAppLeave("quit");
+        return;
+      }
       if (action === "undo" || action === "redo") {
         const redo = action === "redo";
         const active = document.activeElement;
@@ -1396,7 +1424,8 @@ function App() {
   // 就不必回写 —— 回写会让原生重建菜单,Windows 上界面会抖一下。
   const hasDoc = single.active || !!kb.currentPath;
   useEffect(() => {
-    if (!isTauriEnv() || !kb.booted) return;
+    // Windows 已改自绘菜单,勾选态直接用前端 state,不再回写 Rust 原生菜单
+    if (!isTauriEnv() || /Win/i.test(navigator.userAgent) || !kb.booted) return;
     void import("@tauri-apps/api/core").then(({ invoke }) =>
       invoke("set_view_state", {
         panel: settings.showRightPanel,
@@ -1648,6 +1677,22 @@ function App() {
         void single.saveAs();
         return;
       }
+      // 自绘菜单快捷键:关闭窗口(Windows 无原生菜单加速键)
+      if (
+        bridgeMenuShortcuts &&
+        (e.metaKey || e.ctrlKey) &&
+        !e.altKey &&
+        e.shiftKey &&
+        e.code === "KeyW"
+      ) {
+        e.preventDefault();
+        if (isTauriEnv()) {
+          void import("@tauri-apps/api/window").then(({ getCurrentWindow }) =>
+            getCurrentWindow().close().catch(console.error),
+          );
+        }
+        return;
+      }
       // 文档标签页(仅知识库模式):保留 ⌘[/] 给当前 tab 的前进/后退
       if (!single.active && (e.metaKey || e.ctrlKey)) {
         if (!e.altKey && !e.shiftKey && e.code === "KeyW") {
@@ -1823,15 +1868,17 @@ function App() {
     setTitle(stem);
   }, [single.active, single.fileStem, currentPath]);
 
-  // 窗口标题随文档走:标题栏显示「文档名 - 砚知」,减少顶栏只有产品名的单调感
+  // 系统窗口标题随文档走:任务栏显示「文档名 - 砚知」
+  const winTitle = useMemo(() => {
+    const docLabel = stripTitle(title).trim() || (single.active ? single.fileStem : currentPath ? docBasename(currentPath) : "");
+    return docLabel ? `${docLabel} - 砚知` : "砚知";
+  }, [title, currentPath, single.active, single.fileStem]);
   useEffect(() => {
     if (!isTauriEnv()) return;
-    const docLabel = stripTitle(title).trim() || (single.active ? single.fileStem : currentPath ? docBasename(currentPath) : "");
-    const winTitle = docLabel ? `${docLabel} - 砚知` : "砚知";
     void import("@tauri-apps/api/window").then(({ getCurrentWindow }) => {
       void getCurrentWindow().setTitle(winTitle);
     });
-  }, [title, currentPath, single.active, single.fileStem]);
+  }, [winTitle]);
 
   // 打开失败(文件被外部删除/权限):明确反馈,不静默(M4 异常恢复)
   useEffect(() => {
@@ -2556,13 +2603,34 @@ function App() {
     };
   }, [scrollEl, onImageFiles, onSingleImageFiles, requestSingleAction, single.active, showToast]);
 
+  // 自绘窗口头菜单状态:知识库与单文件两个返回分支共用
+  const windowMenuState: WindowMenuState = {
+    singleFile: single.active,
+    hasDoc,
+    panel: settings.showRightPanel,
+    outline: settings.showOutline,
+    backlinks: settings.showBacklinks,
+    tags: settings.showTags,
+    history: settings.showHistory,
+    toolbar: settings.showToolbar,
+    source: sourceMode,
+    sourceEnabled: hasDoc,
+    focus: focusMode,
+    singleOutline: singleOutlineOpen,
+  };
+
   if (!kb.booted || kb.openingKb || startupSingleChecking) {
     return <WorkspaceLoading />;
   }
 
   if (single.active) {
     return (
-      <>
+      <div className="flex h-screen flex-col">
+      {/* Windows:自绘 Apple 式窗口头(单文件模式同样需要菜单与窗口控制) */}
+      <WindowChrome
+        menuState={windowMenuState}
+        onMenuAction={(payload: MenuAction) => onKbMenuRef.current(payload)}
+      />
       <SingleFileWorkspace
         single={single}
         editor={singleEditor}
@@ -2673,7 +2741,7 @@ function App() {
         }}
         onCreateTemplateFromCurrent={() => void saveCurrentAsTemplate()}
       />
-      </>
+      </div>
     );
   }
 
@@ -2784,8 +2852,13 @@ function App() {
   );
 
   return (
-    <main className="app-shell bg-workspace text-foreground flex h-screen flex-col">
-      {/* 顶距略收:紧贴系统菜单栏,两侧/底保留呼吸 */}
+    <main className="app-shell bg-workspace text-foreground relative flex h-screen flex-col">
+      {/* Windows:自绘 Apple 式窗口头(菜单/窗口控制);macOS 用系统原生菜单栏 */}
+      <WindowChrome
+        menuState={windowMenuState}
+        onMenuAction={(payload: MenuAction) => onKbMenuRef.current(payload)}
+      />
+      {/* 顶距略收:紧贴窗口头/系统菜单栏,两侧/底保留呼吸 */}
       <div className="shell-main flex min-h-0 flex-1 gap-3 px-3 pt-2 pb-3">
         {!focusMode && (
           <DocTree
@@ -2965,8 +3038,30 @@ function App() {
         {!focusMode && !catalogOpen && settings.showRightPanel && kbEditor && (
           <aside
             aria-label="右侧面板"
-            className="shell-panel border-border-subtle bg-sidebar flex w-64 shrink-0 flex-col overflow-hidden rounded-2xl border shadow-[0_10px_28px_-20px_color-mix(in_oklab,var(--foreground)_18%,transparent)]"
+            className={cn(
+              "shell-panel border-border-subtle bg-sidebar flex shrink-0 flex-col overflow-hidden rounded-2xl border shadow-[0_10px_28px_-20px_color-mix(in_oklab,var(--foreground)_18%,transparent)] transition-[width] duration-200 ease-out motion-reduce:transition-none",
+              aiPanelOpen && aiPanelWide
+                ? "w-[52vw] max-w-[75vw]"
+                : aiPanelOpen
+                  ? "w-[340px]"
+                  : "w-64",
+            )}
           >
+            {aiPanelOpen && settings.aiEnabled ? (
+              <AiChatPanel
+                editor={kbEditor}
+                settings={settings}
+                ready={settings.aiVerified}
+                onNeedSettings={() => openSettings("ai")}
+                onToast={showToast}
+                onRunningHostChange={setAiPanelHost}
+                docKey={kb.currentPath ?? ""}
+                cancelRef={aiPanelCancelRef}
+                wide={aiPanelWide}
+                onToggleWide={() => setAiPanelWide((v) => !v)}
+              />
+            ) : (
+              <>
             {kb.currentPath && settings.showTags && (
               <TagsPanel
                 tags={kb.currentTags}
@@ -3011,9 +3106,15 @@ function App() {
                 分区均已隐藏,可在菜单「显示」中开启
               </div>
             )}
+              </>
+            )}
           </aside>
         )}
       </div>
+      {/* AI 助手可拖拽悬浮入口:独立浮在窗口上,不占右栏高度 */}
+      {settings.aiEnabled && !focusMode && !catalogOpen && settings.showRightPanel && (
+        <AiFab open={aiPanelOpen} onToggle={() => setAiPanelOpen((v) => !v)} />
+      )}
       <StatusBar
         editor={catalogOpen ? null : kbEditor}
         saveLabel={saveLabel}
@@ -3024,14 +3125,17 @@ function App() {
         orphanCount={kb.orphanMeta.length}
         onOpenOrphans={() => setOrphansOpen(true)}
         aiHost={
-          titleAi.state.phase === "running"
+          aiPanelHost ??
+          (titleAi.state.phase === "running"
             ? titleAi.state.host
             : aiSession.state.phase === "running"
               ? aiSession.state.host
-              : null
+              : null)
         }
         onCancelAi={() => {
-          if (titleAi.state.phase === "running") {
+          if (aiPanelHost) {
+            aiPanelCancelRef.current?.();
+          } else if (titleAi.state.phase === "running") {
             setTitleAiPopoverOpen(false);
             void titleAi.cancel();
           } else {

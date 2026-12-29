@@ -323,6 +323,13 @@ const tauriBackend: KbBackend = {
       )) ?? null
     );
   },
+  async exportTemplateSample(codeHighlightMode, codeTheme) {
+    return (
+      (await withNativeDialog(() =>
+        invoke<string | null>("export_template_sample", { codeHighlightMode, codeTheme }),
+      )) ?? null
+    );
+  },
   async readAssetBase64(root, rel) {
     return invoke<{ data: string; mime: string } | null>("read_asset_base64", { root, rel });
   },
@@ -1175,6 +1182,9 @@ const browserBackend: KbBackend = {
   },
   async pickExportPath() {
     return null;
+  },
+  async exportTemplateSample() {
+    throw new Error("Word 模板示例需要桌面版");
   },
   async readAssetBase64(_root, rel) {
     const dataUrl = loadMock().assets[rel];

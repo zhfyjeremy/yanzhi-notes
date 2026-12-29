@@ -471,7 +471,7 @@ function Row({
   children,
 }: {
   label: string;
-  hint?: string;
+  hint?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
@@ -506,10 +506,10 @@ function SwitchRow({
   );
 }
 
-function ValueRow({ label, value }: { label: string; value: string }) {
+function ValueRow({ label, value, title }: { label: string; value: string; title?: string }) {
   return (
     <Row label={label}>
-      <span className="text-muted-foreground max-w-[62%] truncate text-xs" title={value}>
+      <span className="text-muted-foreground max-w-[62%] truncate text-xs" title={title ?? value}>
         {value}
       </span>
     </Row>
@@ -825,6 +825,10 @@ export function SettingsPage({
   const [pandocPathInput, setPandocPathInput] = useState(settings.pandocPath ?? "");
   const [pandocStatus, setPandocStatus] = useState<PandocStatus | null>(null);
   const [pandocChecking, setPandocChecking] = useState(false);
+  const [sampleBusy, setSampleBusy] = useState(false);
+  const [sampleNotice, setSampleNotice] = useState<{ kind: "ok" | "error"; text: string } | null>(
+    null,
+  );
   const deskPreviewDark = useResolvedDark(settings.theme);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [appearanceActive, setAppearanceActive] = useState<string>(APPEARANCE_SECTIONS[0].id);
@@ -915,6 +919,29 @@ export function SettingsPage({
   const pickReferenceDoc = async () => {
     const path = await kbBackend.pickExportPath("reference-docx");
     if (path) onChange({ docxReferencePath: path });
+  };
+
+  const exportTemplateSample = async () => {
+    if (sampleBusy) return;
+    setSampleBusy(true);
+    setSampleNotice(null);
+    try {
+      const path = await kbBackend.exportTemplateSample(
+        settings.docxCodeThemeMode,
+        settings.codeTheme,
+      );
+      if (path) {
+        const name = path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+        setSampleNotice({ kind: "ok", text: `已导出:${name}` });
+      }
+    } catch (e) {
+      setSampleNotice({
+        kind: "error",
+        text: e instanceof Error ? e.message : "导出模板示例失败",
+      });
+    } finally {
+      setSampleBusy(false);
+    }
   };
   const changeTab = (next: SettingsTab) => {
     if (tab === "templates" && templateDirty && next !== "templates") {
@@ -1425,7 +1452,10 @@ export function SettingsPage({
                     <SelectControl
                       ariaLabel="Word 代码块配色"
                       value={settings.docxCodeThemeMode}
-                      onChange={(v) => onChange({ docxCodeThemeMode: v as DocxCodeThemeMode })}
+                      onChange={(v) => {
+                        onChange({ docxCodeThemeMode: v as DocxCodeThemeMode });
+                        setSampleNotice(null);
+                      }}
                     >
                       <option value="none">无主题（默认）</option>
                       <option value="current">跟随当前主题</option>
@@ -1434,9 +1464,39 @@ export function SettingsPage({
                   </Row>
                   <ValueRow
                     label="当前模板"
-                    value={settings.docxReferencePath ?? "砚知内置模板"}
+                    title={settings.docxReferencePath ?? undefined}
+                    value={
+                      settings.docxReferencePath
+                        ? settings.docxReferencePath.split(/[\\/]/).filter(Boolean).pop() ?? settings.docxReferencePath
+                        : "砚知内置模板"
+                    }
                   />
-                  <Row label="自定义 reference doc">
+                  <Row
+                    label="Word 模板示例"
+                    hint={
+                      sampleNotice ? (
+                        <span className={sampleNotice.kind === "error" ? "text-destructive" : undefined}>
+                          {sampleNotice.text}
+                        </span>
+                      ) : (
+                        "按当前代码块配色导出示例,在 Word 里改好样式后,选为下方自定义模板"
+                      )
+                    }
+                  >
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      className="h-7 shrink-0 px-2.5 text-xs"
+                      disabled={sampleBusy}
+                      onClick={() => void exportTemplateSample()}
+                    >
+                      {sampleBusy ? "导出中…" : "导出示例"}
+                    </Button>
+                  </Row>
+                  <Row
+                    label="自定义 Word 模板"
+                    hint="选择改过样式的 .docx,仅套用其样式与页面设置,正文不参与导出"
+                  >
                     <span className="flex items-center gap-2">
                       <Button size="sm" variant="secondary" className="h-7 px-2.5 text-xs" onClick={() => void pickReferenceDoc()}>
                         选择
@@ -1448,7 +1508,7 @@ export function SettingsPage({
                           className="text-muted-foreground"
                           onClick={() => onChange({ docxReferencePath: null })}
                         >
-                          恢复内置
+                          恢复默认
                         </Button>
                       )}
                     </span>

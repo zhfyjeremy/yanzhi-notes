@@ -765,6 +765,52 @@ body {
   animation: yz-ai-dot 1.05s ease-in-out infinite;
 }
 
+/* 右侧 AI 面板回复气泡内的极简 Markdown 排版(仅展示,不写入文档) */
+.ai-chat-md > :first-child {
+  margin-top: 0;
+}
+.ai-chat-md > :last-child {
+  margin-bottom: 0;
+}
+.ai-chat-md p,
+.ai-chat-md ul,
+.ai-chat-md ol,
+.ai-chat-md pre,
+.ai-chat-md blockquote {
+  margin: 0.4em 0;
+}
+.ai-chat-md ul,
+.ai-chat-md ol {
+  padding-left: 1.25em;
+}
+.ai-chat-md ul {
+  list-style: disc;
+}
+.ai-chat-md ol {
+  list-style: decimal;
+}
+.ai-chat-md code {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.92em;
+  border-radius: 4px;
+  padding: 0.08em 0.28em;
+  background: color-mix(in oklab, var(--foreground) 8%, transparent);
+}
+.ai-chat-md pre {
+  overflow-x: auto;
+  border-radius: 8px;
+  padding: 0.5em 0.65em;
+  background: color-mix(in oklab, var(--foreground) 6%, transparent);
+}
+.ai-chat-md pre code {
+  background: none;
+  padding: 0;
+}
+.ai-chat-md a {
+  color: var(--link);
+  text-decoration: underline;
+}
+
 .yz-ai-spark {
   animation: yz-ai-spark 1.6s ease-in-out infinite;
 }
@@ -839,12 +885,42 @@ body {
   animation: yz-banner-out 180ms ease-in forwards;
 }
 
+@keyframes yz-ai-panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.yz-ai-panel-in {
+  animation: yz-ai-panel-in 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes yz-ai-hint-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.yz-ai-hint-in {
+  animation: yz-ai-hint-in 140ms ease-out;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .yz-ai-running-chip,
   .yz-ai-dot,
   .yz-ai-spark,
   .yz-banner-in,
-  .yz-banner-out {
+  .yz-banner-out,
+  .yz-ai-panel-in,
+  .yz-ai-hint-in {
     animation: none;
   }
 }

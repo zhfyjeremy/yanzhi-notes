@@ -115,6 +115,26 @@ fn pandoc_major(version: &str) -> u32 {
         .unwrap_or(0)
 }
 
+/// 内置模板的配色前缀:none → plain(无代码高亮);current → 跟随编辑器代码主题;
+/// 其余/未知 → 砚知默认。DOCX 导出与「Word 模板示例」共用,避免两处映射漂移。
+fn builtin_theme_prefix(highlight_mode: &str, code_theme: Option<&str>) -> &'static str {
+    if highlight_mode == "none" {
+        return "yanzhi-plain";
+    }
+    if highlight_mode == "current" {
+        return match code_theme {
+            Some("github-light") => "github-light",
+            Some("github-dark") => "github-dark",
+            Some("one-dark-pro") => "one-dark-pro",
+            Some("monokai") => "monokai",
+            Some("dracula") => "dracula",
+            Some("night-owl") => "night-owl",
+            _ => "yanzhi",
+        };
+    }
+    "yanzhi"
+}
+
 /// Pandoc/Haskell 的 IO 错误对用户过于底层;补上下一步而非只透出异常文本。
 fn friendly_pandoc_error(
     detail: &str,
@@ -242,6 +262,33 @@ pub async fn pick_export_path(app: AppHandle, kind: String) -> Result<Option<Str
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// 导出「Word 模板示例」:按当前代码块配色从对应内置模板取样式样张,保存对话框选位置。
+/// 不依赖 Pandoc,复制内置资源即可;返回保存路径,取消返回 None。
+#[tauri::command]
+pub async fn export_template_sample(
+    app: AppHandle,
+    code_highlight_mode: Option<String>,
+    code_theme: Option<String>,
+) -> Result<Option<String>, String> {
+    let prefix = builtin_theme_prefix(
+        code_highlight_mode.as_deref().unwrap_or("none"),
+        code_theme.as_deref(),
+    );
+    let source = locate_export_resource(&app, &format!("{prefix}-template-sample.docx"))
+        .or_else(|| locate_export_resource(&app, "yanzhi-template-sample.docx"))
+        .ok_or_else(|| "未找到内置的 Word 模板示例资源".to_string())?;
+    let Some(target) = save_docx_dialog(app, "Word 模板示例.docx".into()).await? else {
+        return Ok(None);
+    };
+    let bytes = tokio::fs::read(&source)
+        .await
+        .map_err(|e| format!("读取 Word 模板示例失败:{e}"))?;
+    tokio::fs::write(&target, bytes)
+        .await
+        .map_err(|e| format!("写入 Word 模板示例失败:{e}"))?;
+    Ok(Some(target.to_string_lossy().into_owned()))
 }
 
 
@@ -1647,14 +1694,7 @@ pub async fn export_docx(
 
     let highlight_mode = request.code_highlight_mode.as_deref().unwrap_or("none");
     let no_highlight = highlight_mode == "none";
-    let theme_prefix = if highlight_mode == "current" {
-        match request.code_theme.as_deref() {
-            Some(id @ ("github-light" | "github-dark" | "one-dark-pro" | "monokai" | "dracula" | "night-owl")) => id,
-            _ => "yanzhi",
-        }
-    } else {
-        "yanzhi"
-    };
+    let theme_prefix = builtin_theme_prefix(highlight_mode, request.code_theme.as_deref());
     let highlight_theme = if no_highlight {
         None
     } else {
@@ -1666,15 +1706,10 @@ pub async fn export_docx(
         .filter(|p| !p.trim().is_empty())
         .map(PathBuf::from)
         .or_else(|| {
-            if no_highlight {
-                // 无主题 = 不做 token 高亮,并去掉代码块底色与行内代码染色。
-                locate_export_resource(&app, "yanzhi-plain-reference.docx")
-                    .or_else(|| locate_export_resource(&app, "yanzhi-reference.docx"))
-            } else {
-                // 主题模板带 SourceCode 底色与 VerbatimChar 行内代码色;缺文件回砚知默认模板
-                locate_export_resource(&app, &format!("{theme_prefix}-reference.docx"))
-                    .or_else(|| locate_export_resource(&app, "yanzhi-reference.docx"))
-            }
+            // 无主题走 plain 模板(去代码块底色与行内代码染色),其余按配色选主题模板;
+            // 缺文件回砚知默认模板
+            locate_export_resource(&app, &format!("{theme_prefix}-reference.docx"))
+                .or_else(|| locate_export_resource(&app, "yanzhi-reference.docx"))
         });
     if let Some(path) = &reference_doc {
         if !path.is_file() {
@@ -2287,5 +2322,37 @@ mod tests {
         let bytes = std::fs::read(&output).expect("docx should exist");
         assert_eq!(&bytes[..2], b"PK");
         let _ = std::fs::remove_file(&output);
+    }
+
+    #[test]
+    fn builtin_theme_prefix_maps_highlight_modes() {
+        assert_eq!(builtin_theme_prefix("none", Some("monokai")), "yanzhi-plain");
+        assert_eq!(builtin_theme_prefix("none", None), "yanzhi-plain");
+        assert_eq!(builtin_theme_prefix("current", Some("one-dark-pro")), "one-dark-pro");
+        assert_eq!(builtin_theme_prefix("current", Some("dracula")), "dracula");
+        assert_eq!(builtin_theme_prefix("current", Some("unknown-theme")), "yanzhi");
+        assert_eq!(builtin_theme_prefix("current", None), "yanzhi");
+        assert_eq!(builtin_theme_prefix("yanzhi", Some("github-dark")), "yanzhi");
+        assert_eq!(builtin_theme_prefix("bogus", None), "yanzhi");
+    }
+
+    #[test]
+    fn template_samples_exist_for_every_builtin_prefix() {
+        let resources = Path::new(env!("CARGO_MANIFEST_DIR")).join("resources");
+        for prefix in [
+            "yanzhi",
+            "yanzhi-plain",
+            "github-light",
+            "github-dark",
+            "one-dark-pro",
+            "monokai",
+            "dracula",
+            "night-owl",
+        ] {
+            let sample = resources.join(format!("{prefix}-template-sample.docx"));
+            assert!(sample.is_file(), "missing {}", sample.display());
+            let head = std::fs::read(&sample).expect("sample should be readable");
+            assert_eq!(&head[..2], b"PK", "{prefix} sample should be a docx zip");
+        }
     }
 }

@@ -328,6 +328,7 @@ fn replace_submenu_items(submenu: &SubMenu, items: &[PlainItem]) -> tauri::Resul
 /// 撤销/重做必须转发前端:预定义项走 WebView 原生编辑撤销,看不到 toolbar command
 /// 产生的 PM transaction。文件/显示里的自定义项同样经 `kb-menu` 事件转发前端执行。
 /// recent 列表取自 recent.json,set_recent 时刷新子菜单。
+#[cfg_attr(target_os = "windows", allow(dead_code))]
 fn build_app_menu(app: &tauri::AppHandle) -> tauri::Result<()> {
     let app_name = app
         .config()
@@ -461,14 +462,14 @@ fn build_app_menu(app: &tauri::AppHandle) -> tauri::Result<()> {
         .submenu_native_icon(NativeIcon::Share)
         .build()?;
 
-    // 设置:mac 在应用菜单(惯例 + ⌘,);Win 放「文件」末尾,避免标题栏「砚知」旁再挂一级「砚知」菜单
-    // 「关于」:macOS 只放应用菜单;Windows 只放「帮助」(见下方 help_menu),避免双入口。
+    // 设置:mac 在应用菜单(惯例 + ⌘,),用标准齿轮而非「高级」偏好图标
+    // 「关于」:macOS 只放应用菜单;Windows 主窗已改自绘窗口头,此菜单仅在 macOS 构建
     let settings = IconMenuItem::with_id_and_native_icon(
         app,
         "yz_settings",
         "设置…",
         true,
-        Some(NativeIcon::Advanced),
+        Some(NativeIcon::PreferencesGeneral),
         Some("CmdOrCtrl+,"),
     )?;
     let file = file
@@ -1026,6 +1027,13 @@ pub fn run() {
                 *app.state::<StartupSingleFile>().0.lock().unwrap() = Some(path);
             }
             file_icon::sync_installed_file_icon(app.handle());
+            // Windows 主窗自绘 Apple 式窗口头(含菜单下拉),不挂 Win32 原生标题栏与菜单栏
+            #[cfg(target_os = "windows")]
+            if let Some(main) = app.get_webview_window("main") {
+                let _ = main.set_decorations(false);
+                let _ = main.set_shadow(true);
+            }
+            #[cfg(not(target_os = "windows"))]
             build_app_menu(app.handle())?;
             Ok(())
         })
@@ -1218,6 +1226,7 @@ pub fn run() {
             export::pick_docx_output_path,
             export::pick_pdf_output_path,
             export::export_docx,
+            export::export_template_sample,
             export::export_pdf,
         ])
         .build(tauri::generate_context!())

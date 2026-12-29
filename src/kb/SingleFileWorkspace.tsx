@@ -170,7 +170,7 @@ export function SingleFileWorkspace(props: SingleFileWorkspaceProps) {
 
   return (
     <>
-      <main className="app-shell bg-workspace text-foreground flex h-screen flex-col">
+      <main className="app-shell bg-workspace text-foreground flex min-h-0 flex-1 flex-col">
         <div className="shell-main flex min-h-0 flex-1 gap-3 px-3 pt-2 pb-3">
           {/* 单文件无目录树:大纲放左侧占导航位,比右栏更贴「先结构后正文」 */}
           {!props.focusMode && props.outlineOpen && props.editor && (

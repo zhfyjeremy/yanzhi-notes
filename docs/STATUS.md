@@ -4,6 +4,8 @@
 
 ## 现状一句话
 
+> 2026-12-29:Word 导出新增「Word 模板示例」(`src-tauri/src/export.rs`、`src-tauri/tauri.conf.json`、`src/kb/SettingsPage.tsx`、`src/kb/backend.ts`、`src/kb/types.ts`、`scripts/gen_word_template_samples.py`、`scripts/word-template-sample.md`、`src-tauri/resources/*-template-sample.docx`):设置 → 导出 → Word 导出新增「Word 模板示例」行(按钮「导出示例」),按当前「代码块配色」选取对应内置模板(抽出 `builtin_theme_prefix`:无主题→`yanzhi-plain`、跟随主题按 `codeTheme` 映射、其余→`yanzhi`,与 `export_docx` 共用),保存对话框导出中文样式展示样张(标题/正文/标题层级/引用/列表/表格/代码块/行内代码/链接/脚注/四种 Callout/Details;由本机 Pandoc 3+ 以各内置模板生成 8 份资源并打包,运行时不依赖 Pandoc),在 Word 里改完样式后即可「选择」为自定义 reference doc;行内显示导出成功/失败提示(切换代码块配色时清空)。`cargo check`、相关 Rust 单测、`tsc` 通过;changelog 新增一条 improvement。
+
 > 2026-12-28:修复行内代码「先敲两个反引号 → 回退光标填内容 → 光标移到闭合反引号右侧按回车」不生效:新增 `InlineCodeEnter` 扩展(`src/editor/extensions/inline-code.ts`,priority 200 先于标题 Enter 绑定),在 Enter 时把光标前完整的 `` `…` `` 归一为 code mark 并清 storedMarks,再走核心 Enter 顺序拆行(列表/引用/标题容器内行为不变);新增 `inline-code-enter.test.ts` 4 用例(行尾/行中/普通文本/空反引号);同步在 `CodeBlockCard` 的 Enter 兜底:输入 ``` 或 ```lang 后直接回车转成对应代码块(保留父级三连回车退出与代码块内换行),新增 `code-fence-enter.test.ts` 3 用例;相关 15 测试与 `pnpm build` 通过。
 
 > 2026-12-28:设置其余分类统一审查与收口(`SettingsPage.tsx`、`AiSettingsPanel.tsx`):编辑器页由 5 个分区(4 个单行开关/滑条)收敛为「代码块主题 / 编辑偏好」2 个分区,各行说明下移到行内 hint;导出页「Word 代码块配色」由 Pandoc 分区移入「Word 导出」(原「Word 模板」)分区,与当前模板/reference doc 同组;AI 页统一三套打架的步骤编号——进度胶囊改为「1. Key / 2. 模型 / 3. 测试」、状态卡「第 3 步 · 测试连接」与 Field 编号 1 连接账号 / 2 选择模型对齐,Row/Field 行距与字重拉齐全局设置规范;顺手修正存储页缩进与图片页标点。存储/图片/搜索三页结构合理未动。`settings.test.ts` 25/25、`tsc` 与六页浏览器走查通过;纯顺序/文案微调不写 changelog。
@@ -598,7 +600,9 @@ HTML/PDF/Word 导出成功提示的“打开所在位置”按平台显示:Windo
 | AI 起标题 | ✅ | 标题栏 Sparkles 入口;点击即请求(状态栏明示 host,当前文开头最多 12,000 Unicode 字符;气泡只显示生成状态并可取消);最多 3 候选,本地清洗 Markdown/非法字符/`.md`/长度;点击候选才走 `rename_entry`(联动双链/meta/索引/快照),同名后缀 toast;切文档取消、内容变化禁止应用。2026-11-05:去掉发送前二次确认;请求中复用选区 AI 的 Sparkles 脉冲 + 三点动画,不展示发送量/host;起标题不再把 max tokens 压到 192(GLM-5.3 等推理模型的 reasoning 会吃掉预算导致最终 content 为空),改用全局 AI 输出上限 |
 | AI-3 卡片 | ✅ | 解释代码(插入)/改写代码(替换节点内容)/生成 Mermaid(选区 NL→围栏)/修正 Mermaid/生成公式(行内\|块级);代码块卡片 hover「AI」入口;`applyMode` 分流回写;多代码块时卡片显式传 `nodePos`,解释插在该块后方。2026-11-05 真机冒烟通过(润色 + 结构 + AI 起标题 + 卡片) |
 
-未做(按 PRD 分期):右侧 AI 面板、AI-4 库级(默认不做)。`⌘/Ctrl+Shift+A` 打开 AI 动作菜单已做(可改键,见快捷键说明)。
+| 右侧 AI 面板(原型) | ✅ 2026-12-29 | PRD §7.8 辅助项:右下角可拖动悬浮球入口(总开关开即露出,未验证时引导去设置),会话级开关、按文档在内存中保留(切文档与收起面板不丢,关闭应用清空、不落盘);上下文锚定选区/当前段落/全文(全文需二次确认,最多 12,000 字),发送前明示范围与字数并可预览;空态快捷动作按内容与范围本地动态推荐,闲聊只回边界说明且不给回写按钮;内存多轮对话客户端拼最近 4 轮,不改 Rust `ai_chat` 协议;每条回复可插入/替换/仅复制回标准 Markdown,可加宽至半屏,状态栏复用 host 与取消。仅知识库模式,单文件与 macOS 原生菜单未受影响 |
+
+未做(按 PRD 分期):AI-4 库级(默认不做)。`⌘/Ctrl+Shift+A` 打开 AI 动作菜单已做(可改键,见快捷键说明)。
 
 ## 下一步开工
 

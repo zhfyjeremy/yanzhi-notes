@@ -220,6 +220,11 @@ export interface KbBackend {
   detectPandoc(pandocPath: string | null): Promise<PandocStatus>;
   /** 选择 Pandoc / Word reference doc;取消返回 null */
   pickExportPath(kind: "pandoc" | "reference-docx"): Promise<string | null>;
+  /** 按当前代码块配色导出内置 Word 模板示例(样式样张);取消返回 null,否则返回保存路径 */
+  exportTemplateSample(
+    codeHighlightMode: "current" | "yanzhi" | "none",
+    codeTheme: CodeThemeId,
+  ): Promise<string | null>;
   /** 导出 HTML 内联图片用 */
   readAssetBase64(root: string, rel: string): Promise<{ data: string; mime: string } | null>;
   /** V3 未引用资源清理:列出知识库内所有 assets/ 文件(相对路径) */
