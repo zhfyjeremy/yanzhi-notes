@@ -478,12 +478,12 @@ export function AiSettingsPanel({
 
           <Field
             label="上下文窗口"
-            hint="单次请求可携带的上下文总量（含当前正文与此前对话）。按所用模型的上下文长度选择；正文超出时自动节选。"
+            hint="当前会话可携带的上下文总量（含当前正文与此前对话）。按所用模型的上下文长度选择；正文优先且超出自动节选，历史对话在剩余窗口内滑动保留。"
           >
             <div
               role="radiogroup"
               aria-label="上下文窗口"
-              className="bg-settings-control grid grid-cols-4 gap-1 rounded-xl p-1"
+              className="bg-settings-control grid grid-cols-3 gap-1 rounded-xl p-1"
             >
               {AI_CONTEXT_OPTIONS.map((n) => {
                 const active = settings.aiContextTokens === n;

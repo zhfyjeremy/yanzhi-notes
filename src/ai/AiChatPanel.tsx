@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Editor } from "@tiptap/core";
 import {
@@ -20,11 +20,12 @@ import {
 } from "lucide-react";
 import type { AppSettings } from "../settings";
 import { aiChatStream, cancelAi, hostOfBaseUrl, isTruncatedFinish } from "./client";
+import { estimateTokens } from "./context-budget";
 import { applyAiMarkdown, copyAiText } from "./apply";
 import { ChatMarkdown } from "./ChatMarkdown";
+import { AiThought } from "./AiThought";
 import {
   AI_CHAT_SCOPE_LABEL,
-  anchorKeyOf,
   buildChatPrompt,
   buildConversationTranscript,
   chatContextBudget,
@@ -83,8 +84,6 @@ interface ChatMessage {
   anchor?: { scope: AiChatScope; range: { from: number; to: number } | null; text: string };
   /** 生成时锁定的正文原文,写回前用来校验锚点未漂移 */
   anchorText?: string;
-  /** 请求上下文分组键:仅同锚点对话作为上文发送 */
-  anchorKey?: string;
   /** 原始提问,供重试/重新生成复用 */
   question?: string;
   /** 该回复已写入正文:若当前上下文已包含则历史中不再整篇重复发送 */
@@ -102,9 +101,10 @@ type HistoryTurn = AiChatTurn;
 
 const uid = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
-function historyTurnsFor(list: ChatMessage[], key: string): HistoryTurn[] {
+/** 当前文档的全部已完成轮次作为上文(按文档隔离,换段落/选区仍连续对话) */
+function historyTurnsFor(list: ChatMessage[]): HistoryTurn[] {
   return list
-    .filter((m) => !m.pending && !m.error && m.anchorKey === key)
+    .filter((m) => !m.pending && !m.error)
     .map((m) => ({
       role: m.role,
       text: m.text,
@@ -120,40 +120,6 @@ function rangeTextOf(
   if (!range) return null;
   if (range.from < 0 || range.to > doc.content.size || range.from > range.to) return null;
   return doc.textBetween(range.from, range.to, "\n");
-}
-
-/** 深度思考折叠块:流式期间展开跟随,结束后自动折叠,可随时点开回看 */
-function AiThought({
-  text,
-  streaming,
-  ms,
-}: {
-  text: string;
-  streaming: boolean;
-  ms?: number;
-}) {
-  const [open, setOpen] = useState(streaming);
-  useEffect(() => {
-    setOpen(streaming);
-  }, [streaming]);
-  const label = streaming
-    ? "深度思考中…"
-    : ms != null
-      ? `已深度思考（用时 ${Math.max(1, Math.round(ms / 1000))} 秒）`
-      : "已深度思考";
-  return (
-    <details className="ai-thought" open={open}>
-      <summary
-        onClick={(e) => {
-          e.preventDefault();
-          setOpen((v) => !v);
-        }}
-      >
-        {label}
-      </summary>
-      <div className="ai-thought-body">{text}</div>
-    </details>
-  );
 }
 
 /** 错误气泡:长报错默认折叠 3 行,可展开全文或一键复制 */
@@ -215,8 +181,8 @@ export function AiChatPanel({
   wide,
   onToggleWide,
 }: Props) {
-  /** 按设置的上下文窗口(如 128k / 256k)与输出预留推导正文 / 历史预算 */
-  const { anchorTokens, historyTokens } = chatContextBudget(
+  /** 按设置的上下文窗口推导正文上限(正文按实际长度占预算,余量全给滑动历史) */
+  const { anchorTokens } = chatContextBudget(
     settings.aiContextTokens,
     settings.aiMaxTokens,
   );
@@ -309,18 +275,27 @@ export function AiChatPanel({
     if (!buf.text && !buf.reasoning) return;
     const addText = buf.text;
     const addReasoning = buf.reasoning;
+    const assistantId = buf.assistantId;
+    const firstTextAt = buf.firstTextAt;
+    const startedAt = buf.startedAt;
     buf.text = "";
     buf.reasoning = "";
     setMessages((prev) =>
-      prev.map((m) =>
-        m.id === buf.assistantId
-          ? {
-              ...m,
-              text: m.text + addText,
-              reasoning: addReasoning ? (m.reasoning ?? "") + addReasoning : m.reasoning,
-            }
-          : m,
-      ),
+      prev.map((m) => {
+        if (m.id !== assistantId) return m;
+        const mergedReasoning = addReasoning ? (m.reasoning ?? "") + addReasoning : m.reasoning;
+        // 正文首次出现时即定格思考耗时,折叠标题立刻显示「用时 N 秒」,不必等整条回复结束
+        const reasoningMs =
+          addText && mergedReasoning && firstTextAt !== null
+            ? Math.max(1, firstTextAt - startedAt)
+            : undefined;
+        return {
+          ...m,
+          text: m.text + addText,
+          reasoning: mergedReasoning,
+          ...(reasoningMs != null ? { reasoningMs } : {}),
+        };
+      }),
     );
   };
   const scheduleStreamFlush = () => {
@@ -495,7 +470,6 @@ export function AiChatPanel({
   interface RunRequestArgs {
     question: string;
     activeAnchor: AiChatAnchor;
-    anchorKey: string;
     /** 生成时锁定的锚点快照(重试/重新生成沿用原锚点) */
     anchor?: { scope: AiChatScope; range: { from: number; to: number } | null; text: string };
     exactRangeText: string | null;
@@ -505,11 +479,17 @@ export function AiChatPanel({
   }
 
   const runRequest = async (args: RunRequestArgs) => {
-    const { question, activeAnchor, anchorKey, history, appendUser, replaceAssistantId } = args;
+    const { question, activeAnchor, history, appendUser, replaceAssistantId } = args;
     const requestId = uid();
     const assistantId = replaceAssistantId ?? uid();
     const createdAt = Date.now();
     const writable = !isOffTopicQuestion(question);
+    // 正文只按实际长度占预算,剩余窗口全部供多轮历史滑动保留
+    const { historyTokens } = chatContextBudget(
+      settings.aiContextTokens,
+      settings.aiMaxTokens,
+      estimateTokens(activeAnchor.text),
+    );
     const prompt = buildChatPrompt(activeAnchor, history, question, historyTokens);
     const host = hostOfBaseUrl(settings.aiBaseUrl);
     const anchorSnap = args.anchor ?? {
@@ -536,7 +516,7 @@ export function AiChatPanel({
       const base = replaceAssistantId ? prev.filter((m) => m.id !== replaceAssistantId) : prev;
       const additions: ChatMessage[] = [];
       if (appendUser) {
-        additions.push({ id: uid(), role: "user", text: question, createdAt, anchorKey });
+        additions.push({ id: uid(), role: "user", text: question, createdAt });
       }
       additions.push({
         id: assistantId,
@@ -546,7 +526,6 @@ export function AiChatPanel({
         pending: true,
         anchor: anchorSnap,
         anchorText: args.exactRangeText ?? undefined,
-        anchorKey,
         question,
         writable,
       });
@@ -709,33 +688,29 @@ export function AiChatPanel({
       onToast("请先选中文字,或切换为「当前段落」");
       return;
     }
-    const key = anchorKeyOf(activeAnchor);
-
     // 明确闲聊:本地直接给边界说明,不发送正文、不消耗 token(与模型拒答口径一致)
     if (isOffTopicQuestion(question)) {
       setDraft("");
       const now = Date.now();
       setMessages((prev) => [
         ...prev,
-        { id: uid(), role: "user", text: question, createdAt: now, anchorKey: key },
+        { id: uid(), role: "user", text: question, createdAt: now },
         {
           id: uid(),
           role: "assistant",
           text: localBoundaryReply(activeAnchor),
           createdAt: now,
           writable: false,
-          anchorKey: key,
           question,
         },
       ]);
       return;
     }
     setDraft("");
-    const history = historyTurnsFor(messages, key);
+    const history = historyTurnsFor(messages);
     await runRequest({
       question,
       activeAnchor,
-      anchorKey: key,
       exactRangeText: rangeTextOf(editor.state.doc, activeAnchor.range),
       history,
       appendUser: true,
@@ -755,14 +730,12 @@ export function AiChatPanel({
     const anchorSnap = msg.anchor ?? { scope: anchor.scope, range: anchor.range, text: anchor.text };
     let userIdx = idx - 1;
     while (userIdx >= 0 && messages[userIdx].role !== "user") userIdx--;
-    const key = msg.anchorKey ?? anchorKeyOf(anchorSnap);
     await runRequest({
       question,
       activeAnchor: { scope: anchorSnap.scope, range: anchorSnap.range, text: anchorSnap.text },
-      anchorKey: key,
       anchor: anchorSnap,
       exactRangeText: msg.anchorText ?? null,
-      history: userIdx >= 0 ? historyTurnsFor(messages.slice(0, userIdx), key) : [],
+      history: userIdx >= 0 ? historyTurnsFor(messages.slice(0, userIdx)) : [],
       appendUser: false,
       replaceAssistantId: msg.id,
     });
@@ -781,14 +754,12 @@ export function AiChatPanel({
     while (userIdx >= 0 && messages[userIdx].role !== "user") userIdx--;
     if (idx < 0 || userIdx < 0) return;
     const anchorSnap = msg.anchor ?? { scope: anchor.scope, range: anchor.range, text: anchor.text };
-    const key = msg.anchorKey ?? anchorKeyOf(anchorSnap);
     await runRequest({
       question,
       activeAnchor: { scope: anchorSnap.scope, range: anchorSnap.range, text: anchorSnap.text },
-      anchorKey: key,
       anchor: anchorSnap,
       exactRangeText: msg.anchorText ?? null,
-      history: historyTurnsFor(messages.slice(0, userIdx), key),
+      history: historyTurnsFor(messages.slice(0, userIdx)),
       appendUser: false,
       replaceAssistantId: msg.id,
     });
@@ -1164,7 +1135,7 @@ export function AiChatPanel({
                     ? `内容较长，已节选后发送（原文 ${anchor.totalChars} 字，可在设置调大上下文窗口）`
                     : scope === "doc"
                       ? "发送当前文档全文，可先「预览」查看内容"
-                      : "点击正文其他位置,上下文会自动跟随；仅同一处上下文的对话计入上文"}
+                      : "点击正文其他位置,上下文会自动跟随；同一文档内的对话连续计入上文"}
           </p>
 
           {undoSnapshot && (
@@ -1219,26 +1190,17 @@ export function AiChatPanel({
                 )}
               </div>
             ) : (
-              messages.map((m, index) => {
-                const prevMsg = messages[index - 1];
-                const anchorChanged =
-                  Boolean(prevMsg?.anchorKey) &&
-                  Boolean(m.anchorKey) &&
-                  prevMsg.anchorKey !== m.anchorKey;
+              messages.map((m) => {
                 // 等待首字时只显示一行纯文字状态,不套气泡底(主流 AI 工具的思考态)
                 const waiting =
                   m.role === "assistant" && m.pending && !m.text && !m.reasoning;
                 return (
-                <Fragment key={m.id}>
-                  {anchorChanged && (
-                    <div className="text-muted-foreground/60 flex items-center gap-2 px-1 text-[10px]">
-                      <span className="h-px flex-1 bg-current opacity-20" />
-                      上下文已切换，此前对话不再计入上文
-                      <span className="h-px flex-1 bg-current opacity-20" />
-                    </div>
-                  )}
                 <div
-                  className={cn("flex flex-col gap-1", m.role === "user" ? "items-end" : "items-start")}
+                  key={m.id}
+                  className={cn(
+                    "flex flex-col gap-1",
+                    m.role === "user" ? "items-end" : "items-start",
+                  )}
                 >
                   {!waiting && (
                     <div
@@ -1254,7 +1216,7 @@ export function AiChatPanel({
                       {m.role === "assistant" && m.reasoning && (
                         <AiThought
                           text={m.reasoning}
-                          streaming={Boolean(m.pending)}
+                          streaming={Boolean(m.pending && !m.text)}
                           ms={m.reasoningMs}
                         />
                       )}
@@ -1395,7 +1357,6 @@ export function AiChatPanel({
                     </div>
                   )}
                 </div>
-                </Fragment>
                 );
               })
             )}

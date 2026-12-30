@@ -94,12 +94,14 @@ describe("estimateTokens", () => {
 });
 
 describe("formatTokenCount", () => {
-  it("1000 以下原样,以上折成 k", () => {
+  it("1000 以下原样,以上折成 k,百万级折成 M", () => {
     expect(formatTokenCount(0)).toBe("0");
     expect(formatTokenCount(860)).toBe("860");
     expect(formatTokenCount(1000)).toBe("1k");
     expect(formatTokenCount(12000)).toBe("12k");
     expect(formatTokenCount(12300)).toBe("12.3k");
     expect(formatTokenCount(123456)).toBe("123k");
+    expect(formatTokenCount(512000)).toBe("512k");
+    expect(formatTokenCount(1000000)).toBe("1M");
   });
 });

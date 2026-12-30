@@ -45,10 +45,14 @@ export function estimateTokens(text: string): number {
   return Math.ceil(units / 20);
 }
 
-/** 界面展示用 token 量级:1000 以上折成 k(如 12000 → "12k",12300 → "12.3k") */
+/** 界面展示用 token 量级:1000 以上折成 k(如 12000 → "12k",12300 → "12.3k"),百万级折成 M */
 export function formatTokenCount(tokens: number): string {
   const n = Math.max(0, Math.round(tokens));
   if (n < 1000) return `${n}`;
+  if (n >= 1000000) {
+    const m = n / 1000000;
+    return `${Math.round(m * 10) / 10}M`;
+  }
   const k = n / 1000;
   return `${k >= 100 ? Math.round(k) : Math.round(k * 10) / 10}k`;
 }

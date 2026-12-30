@@ -534,12 +534,6 @@ body {
   background: color-mix(in oklab, var(--foreground) 4%, transparent);
 }
 
-:root[data-ui-style="flat"] .chrome-trash-filled {
-  border-color: transparent !important;
-  background: color-mix(in oklab, var(--foreground) 4%, transparent) !important;
-  box-shadow: none !important;
-}
-
 /* 平铺:线框更硬朗,表格容器圆角收小(卡片模式保持 var(--radius-md)=8px) */
 :root[data-ui-style="flat"] .yz-editor-doc .tableWrapper {
   border-radius: 0.25rem;

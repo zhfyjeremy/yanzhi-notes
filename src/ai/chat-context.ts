@@ -38,11 +38,6 @@ export interface AiChatTurn {
   applied?: boolean;
 }
 
-/** 稳定锚点键:仅同一锚点的对话轮次作为上文发送,换段落/换选区不串上下文 */
-export function anchorKeyOf(anchor: Pick<AiChatAnchor, "scope" | "range">): string {
-  return `${anchor.scope}:${anchor.range?.from ?? ""}-${anchor.range?.to ?? ""}`;
-}
-
 /** 明确围绕正文的写作/内容问答意图,避免把正常追问误判为闲聊 */
 const WRITING_INTENT =
   /(润色|改写|扩写|缩写|精简|续写|翻译|纠错|总结|提炼|要点|大纲|语气|标题|表格|待办|列表|解释|分析|说明|排版|格式|错别字|语法|补充|替换|插入|删除|优化|改成|写成|改为|起草|撰写|写一份|写一篇|帮我写|这段|本段|全文|原文|上面|当前段|当前文|更短|更长|更正式|更口语|简洁一点|再短|再长|对吗|合理吗|为什么|建议|含义)/;
@@ -150,45 +145,47 @@ export function suggestQuickPrompts(anchor: AiChatAnchor): string[] {
  * 上下文预算一律以 tokens 计(不硬限字数):中文 1 字≈1 token,英文 1 词≈1.3 token,
  * 所以同样预算下英文可容纳数倍字符数。
  *
- * 预算按「上下文窗口总量」分配(设置里可选 32k / 64k / 128k / 256k,与模型上下文对齐):
- * - 先扣掉输出预留(用户的 max_tokens)与 system/提问开销
- * - 历史对话最多占剩余的 25%,且不超过 8k tokens
- * - 其余全部给当前正文/选区,超出时「保留首尾 + 中段均匀节选」
+ * 预算按「会话上下文窗口」分配(设置里可选 32k / 64k / 128k / 256k,与模型上下文对齐):
+ * - 先扣掉输出预留(max_tokens)与 system/提问开销
+ * - 当前正文/选区优先,最多占可用预算的 60%;短正文只按实际长度占用,余量全给历史
+ * - 历史对话从最新一轮往前滑动保留,占满剩余预算,超出的旧轮整体丢弃
+ * - 正文超长时「保留首尾 + 中段均匀节选」,并如实提示
  */
-/** 拼进请求的最近轮数(一问一答算一轮;最多 4 轮) */
-export const AI_CHAT_MAX_HISTORY_TURNS = 4;
-/** 较早轮次单条消息 token 预算 */
-export const AI_CHAT_TURN_TOKENS = 1500;
+/** 滑动历史最多回溯的轮数(实际保留量由 token 预算决定,一问一答算一轮) */
+export const AI_CHAT_MAX_HISTORY_TURNS = 200;
+/** 较早轮次单条消息 token 上限,防止一条长回复吃光整个历史预算 */
+export const AI_CHAT_TURN_TOKENS = 4000;
 /** 最近一条助手回复单独放宽,保证「再短一点/更正式」类多轮改写不丢内容 */
-export const AI_CHAT_LATEST_REPLY_TOKENS = 4000;
-/** 历史上下文预算上限(含角色前缀):8k tokens */
-export const AI_CHAT_HISTORY_TOKENS = 8000;
+export const AI_CHAT_LATEST_REPLY_TOKENS = 8000;
 /** 默认上下文窗口总量(与 settings.aiContextTokens 默认值一致) */
 export const AI_CHAT_DEFAULT_CONTEXT_TOKENS = 128000;
 /** 输出与 system / 本次提问的预留 token */
 const AI_CHAT_OUTPUT_RESERVE_TOKENS = 2048;
 const AI_CHAT_PROMPT_OVERHEAD_TOKENS = 800;
-/** 历史对话最多占可用预算的比例 */
-const AI_CHAT_HISTORY_SHARE = 0.25;
+/** 当前正文/选区最多可占可用预算的比例;剩余全部留给滑动历史 */
+const AI_CHAT_ANCHOR_SHARE = 0.6;
 /** 预算下限保护:窗口再小也给正文留一点空间 */
 const AI_CHAT_MIN_ANCHOR_TOKENS = 1000;
 
 export interface ChatContextBudget {
   /** 上下文窗口总量(tokens) */
   totalTokens: number;
-  /** 正文/选区上下文 token 预算 */
+  /** 正文/选区上下文 token 预算上限 */
   anchorTokens: number;
-  /** 此前对话 token 预算 */
+  /** 历史对话 token 预算(按实际正文占用动态计算) */
   historyTokens: number;
 }
 
 /**
- * 按上下文窗口总量推导正文与历史预算。
- * 例:128k 窗口、max_tokens 2048 → 可用约 125k,历史封顶 8k,正文约 117k。
+ * 按上下文窗口总量推导正文上限与历史预算。
+ * 传入 anchorTokensUsed 时按当前正文的实际 token 数把余量全给历史;
+ * 不传则按正文占满上限估算,得到保守的历史预算。
+ * 例:128k 窗口、max_tokens 2048 → 可用约 125k,正文上限约 75k,短正文时历史可达约 123k。
  */
 export function chatContextBudget(
   totalTokens: number,
   maxOutputTokens = AI_CHAT_OUTPUT_RESERVE_TOKENS,
+  anchorTokensUsed?: number,
 ): ChatContextBudget {
   const total = Math.max(8000, Math.round(Number.isFinite(totalTokens) ? totalTokens : AI_CHAT_DEFAULT_CONTEXT_TOKENS));
   const output = Math.max(
@@ -198,8 +195,9 @@ export function chatContextBudget(
   // max_tokens = 0 表示不传,仍按默认输出预留,避免正文把窗口占满
   const outputReserve = output > 0 ? output : AI_CHAT_OUTPUT_RESERVE_TOKENS;
   const usable = Math.max(4000, total - outputReserve - AI_CHAT_PROMPT_OVERHEAD_TOKENS);
-  const historyTokens = Math.min(AI_CHAT_HISTORY_TOKENS, Math.floor(usable * AI_CHAT_HISTORY_SHARE));
-  const anchorTokens = Math.max(AI_CHAT_MIN_ANCHOR_TOKENS, usable - historyTokens);
+  const anchorTokens = Math.max(AI_CHAT_MIN_ANCHOR_TOKENS, Math.floor(usable * AI_CHAT_ANCHOR_SHARE));
+  const used = Math.max(0, Math.min(anchorTokens, Math.floor(anchorTokensUsed ?? anchorTokens)));
+  const historyTokens = Math.max(0, usable - used);
   return { totalTokens: total, anchorTokens, historyTokens };
 }
 
@@ -264,15 +262,15 @@ export interface ChatHistoryResult {
 }
 
 /**
- * 把最近对话压成带 token 预算的历史文本:
- * - 最近一条助手回复上限放宽到 4k tokens,旧轮保持 1.5k,优先保留新消息
- * - 超出总预算时只丢最旧的整条,不裁剪新消息内容
+ * 把最近对话压成带 token 预算的历史文本(在窗口内滑动保留):
+ * - 从最新一条往前累加,超出总预算时只丢最旧的整条,不硬限轮数、不设 8k 小上限
+ * - 最近一条助手回复上限放宽到 8k tokens,旧轮 4k,避免单条超长回复吃光历史预算
  * - 已写入正文的回复用一句占位替代整篇草稿,避免与当前正文重复
  */
 export function buildChatHistory(
   turns: AiChatTurn[],
   currentContext = "",
-  historyBudget = AI_CHAT_HISTORY_TOKENS,
+  historyBudget = chatContextBudget(AI_CHAT_DEFAULT_CONTEXT_TOKENS).historyTokens,
 ): ChatHistoryResult {
   const recent = turns.slice(-AI_CHAT_MAX_HISTORY_TURNS * 2);
   let latestAssistant = -1;
@@ -352,7 +350,11 @@ export function buildChatPrompt(
   anchor: AiChatAnchor,
   turns: AiChatTurn[],
   question: string,
-  historyBudget = AI_CHAT_HISTORY_TOKENS,
+  historyBudget = chatContextBudget(
+    AI_CHAT_DEFAULT_CONTEXT_TOKENS,
+    AI_CHAT_OUTPUT_RESERVE_TOKENS,
+    estimateTokens(anchor.text),
+  ).historyTokens,
 ): ChatPrompt {
   const scopeLabel = AI_CHAT_SCOPE_LABEL[anchor.scope];
   const isEmpty = !anchor.text.trim();

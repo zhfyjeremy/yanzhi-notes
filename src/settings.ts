@@ -472,7 +472,7 @@ export interface AppSettings {
   /** 0 = 不传 max_tokens */
   aiMaxTokens: number;
   /**
-   * 上下文窗口总量(tokens):单次请求可携带的正文 + 此前对话上限,
+   * 会话上下文窗口总量(tokens):当前正文与此前对话合计上限,
    * 与所用模型的上下文长度对齐;可在设置里选 32k / 64k / 128k / 256k。
    */
   aiContextTokens: number;
@@ -480,8 +480,8 @@ export interface AppSettings {
   aiPanelWidth: number;
 }
 
-/** 上下文窗口可选档位(tokens):与主流模型上下文长度对齐 */
-export const AI_CONTEXT_OPTIONS = [32000, 64000, 128000, 256000] as const;
+/** 上下文窗口可选档位(tokens):与主流模型上下文长度对齐,含 1M 长上下文模型 */
+export const AI_CONTEXT_OPTIONS = [32000, 64000, 128000, 256000, 512000, 1000000] as const;
 export const AI_CONTEXT_MIN = 8000;
 export const AI_CONTEXT_MAX = 1000000;
 

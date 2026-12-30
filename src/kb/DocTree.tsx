@@ -1764,7 +1764,7 @@ export function DocTree({
         </ContextMenuContent>
       </ContextMenu>
       {/* 左栏底部只保留知识库工具;工作区切换在顶部库身份卡,避免和回收站混层 */}
-      <div className="border-border-subtle flex shrink-0 flex-col gap-1 border-t p-2">
+      <div className="border-border-subtle flex shrink-0 flex-col gap-1 border-t px-2 pt-2 pb-3">
         {orphanCount > 0 && (
           <button
             className="text-primary hover:bg-hover flex h-8 cursor-pointer items-center gap-2 rounded-lg px-2.5 text-xs"
@@ -1779,12 +1779,7 @@ export function DocTree({
         )}
         <button
           aria-label={trashCount > 0 ? `回收站,${trashCount} 项` : "回收站"}
-          className={cn(
-            "chrome-trash hover:bg-hover hover:text-foreground flex h-8 w-full cursor-pointer items-center justify-between rounded-lg border px-2.5 text-xs transition-colors",
-            trashCount > 0
-              ? "chrome-trash-filled border-border-subtle bg-raised/65 text-foreground/75 shadow-sm"
-              : "text-muted-foreground/80 border-transparent",
-          )}
+          className="chrome-trash hover:bg-hover hover:text-foreground text-muted-foreground/80 flex h-8 w-full cursor-pointer items-center justify-between rounded-lg border border-transparent px-2.5 text-xs transition-colors"
           onClick={onOpenTrash}
         >
           <span className="flex items-center gap-2">

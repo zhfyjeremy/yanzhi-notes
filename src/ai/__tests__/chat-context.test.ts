@@ -5,7 +5,6 @@ import { baseExtensions } from "../../editor/extensions";
 import { mdToHtml } from "../../editor/markdown/md-instance";
 import {
   AI_CHAT_DEFAULT_CONTEXT_TOKENS,
-  AI_CHAT_HISTORY_TOKENS,
   buildChatPrompt,
   chatContextBudget,
   formatChatTime,
@@ -79,18 +78,29 @@ describe("resolveChatAnchor", () => {
 });
 
 describe("chatContextBudget", () => {
-  it("按上下文窗口总量分配正文与历史,合计不越过窗口", () => {
-    for (const total of [32000, 64000, 128000, 256000]) {
+  it("按上下文窗口总量分配正文上限与历史预算,合计不越过窗口", () => {
+    for (const total of [32000, 64000, 128000, 256000, 512000, 1000000]) {
       const b = chatContextBudget(total, 2048);
       expect(b.totalTokens).toBe(total);
       expect(b.anchorTokens + b.historyTokens).toBeLessThanOrEqual(total - 2048);
-      expect(b.historyTokens).toBeLessThanOrEqual(AI_CHAT_HISTORY_TOKENS);
-      expect(b.anchorTokens).toBeGreaterThan(total * 0.65);
+      expect(b.anchorTokens).toBeCloseTo((total - 2048 - 800) * 0.6, 0);
+      // 正文占满上限时,历史仍能拿到约 40% 的可用预算
+      expect(b.historyTokens).toBeGreaterThan(total * 0.35);
     }
     // 窗口越大,正文可携带的预算越大
     expect(chatContextBudget(256000, 2048).anchorTokens).toBeGreaterThan(
       chatContextBudget(64000, 2048).anchorTokens * 3,
     );
+  });
+
+  it("短正文把剩余窗口全留给历史,长文档则压缩历史预算", () => {
+    const full = chatContextBudget(128000, 2048);
+    const usable = full.anchorTokens + full.historyTokens;
+    const short = chatContextBudget(128000, 2048, 2000);
+    expect(short.historyTokens).toBe(usable - 2000);
+    expect(short.historyTokens).toBeGreaterThan(120000);
+    const long = chatContextBudget(128000, 2048, full.anchorTokens);
+    expect(long.historyTokens).toBe(full.historyTokens);
   });
 
   it("输出上限越大正文预算越小;非法/过小窗口回退到保护值", () => {
@@ -127,17 +137,28 @@ describe("buildChatPrompt", () => {
     expect(p.user).toContain("【本次问题】\n更正式");
   });
 
-  it("历史轮数有上限,超长单轮按 token 预算截断", () => {
+  it("历史在窗口内滑动保留:超出预算时丢弃最旧轮次,保留最新轮次", () => {
     const anchor = { scope: "block" as const, text: "段落", range: null };
-    const turns: AiChatTurn[] = Array.from({ length: 20 }, (_, i) => ({
+    const turns: AiChatTurn[] = Array.from({ length: 80 }, (_, i) => ({
       role: i % 2 === 0 ? "user" : "assistant",
       text: `T${i}-${"字".repeat(2000)}`,
     }));
     const p = buildChatPrompt(anchor, turns, "继续");
     expect(p.user).not.toContain("T0-");
-    expect(p.user).toContain("T19-");
-    expect(p.user.split("T")[1]?.length).toBeLessThan(1600);
-    expect(p.stats.historyTokens).toBeLessThanOrEqual(AI_CHAT_HISTORY_TOKENS);
+    expect(p.user).toContain("T79-");
+    expect(p.stats.historyTokens).toBeLessThanOrEqual(
+      chatContextBudget(AI_CHAT_DEFAULT_CONTEXT_TOKENS, 2048, 2).historyTokens,
+    );
+    // 128k 窗口下历史可容纳远超旧版 8k 的内容
+    expect(p.stats.historyTokens).toBeGreaterThan(20000);
+  });
+
+  it("单条超长回复按上限截断,不独占整个历史预算", () => {
+    const anchor = { scope: "block" as const, text: "段落", range: null };
+    const turns: AiChatTurn[] = [{ role: "assistant", text: "字".repeat(30000) }];
+    const p = buildChatPrompt(anchor, turns, "继续", 40000);
+    expect(p.stats.historyTokens).toBeLessThanOrEqual(8020);
+    expect(p.stats.historyTokens).toBeGreaterThan(7900);
   });
 
   it("按传入的历史预算收缩上文,不影响正文", () => {
