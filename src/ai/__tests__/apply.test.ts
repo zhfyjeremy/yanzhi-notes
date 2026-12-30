@@ -5,6 +5,7 @@ import { baseExtensions } from "../../editor/extensions";
 import { mdToHtml } from "../../editor/markdown/md-instance";
 import { docToMarkdown } from "../../editor/markdown/serialize";
 import { applyAiMarkdown } from "../apply";
+import { unwrapMarkdownDocumentFence } from "../chat-context";
 
 function makeEditor(html: string): Editor {
   return new Editor({ extensions: baseExtensions, content: html });
@@ -47,5 +48,17 @@ describe("applyAiMarkdown", () => {
     });
     expect(docToMarkdown(editor.state.doc)).toContain("## 小节");
     expect(docToMarkdown(editor.state.doc)).toContain("拆开后的正文");
+  });
+
+  it("起草回写按标准 Markdown 节点插入,不被整篇围栏变成代码块", () => {
+    const editor = makeEditor(mdToHtml(""));
+    const draft = unwrapMarkdownDocumentFence(
+      "```markdown\n# 项目周报\n\n本周完成：\n\n- 已完成 A\n- 计划 B\n```",
+    );
+    applyAiMarkdown(editor, draft, "insert", { from: 1, to: 1 }, { blockApply: true });
+    const md = docToMarkdown(editor.state.doc);
+    expect(md).toContain("# 项目周报");
+    expect(md).toContain("- 已完成 A");
+    expect(editor.state.doc.firstChild?.type.name).not.toBe("codeBlock");
   });
 });

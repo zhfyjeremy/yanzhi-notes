@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  TITLE_AI_CONTEXT_LIMIT,
+  TITLE_AI_CONTEXT_TOKENS,
   buildTitleContext,
   markdownFingerprint,
   parseAiTitleSuggestions,
@@ -35,12 +35,12 @@ describe("AI 起标题", () => {
     expect(Array.from(longTitle).length).toBeLessThanOrEqual(48);
   });
 
-  it("标题上下文按 Unicode 字符截取并保留原始终点信息", () => {
-    const markdown = "😀".repeat(TITLE_AI_CONTEXT_LIMIT + 1);
+  it("标题上下文按 token 预算(4k)截取并保留原文总字数", () => {
+    const markdown = "😀".repeat(TITLE_AI_CONTEXT_TOKENS + 1);
     const context = buildTitleContext(markdown);
-    expect(context.chars).toBe(TITLE_AI_CONTEXT_LIMIT + 1);
+    expect(context.chars).toBe(TITLE_AI_CONTEXT_TOKENS + 1);
     expect(context.clipped).toBe(true);
-    expect(Array.from(context.text)).toHaveLength(TITLE_AI_CONTEXT_LIMIT);
+    expect(Array.from(context.text)).toHaveLength(TITLE_AI_CONTEXT_TOKENS);
     expect(markdownFingerprint(context.text)).not.toBe(markdownFingerprint(markdown));
   });
 });

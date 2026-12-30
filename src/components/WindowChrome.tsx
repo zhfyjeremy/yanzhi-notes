@@ -42,6 +42,7 @@ import {
   LogOut,
   Minus,
   Network,
+  PanelLeft,
   PanelRight,
   PanelTop,
   Rocket,
@@ -72,6 +73,7 @@ export type MenuAction = {
 export type WindowMenuState = {
   singleFile: boolean;
   hasDoc: boolean;
+  leftSidebar: boolean;
   panel: boolean;
   outline: boolean;
   backlinks: boolean;
@@ -365,6 +367,14 @@ export function WindowChrome({ menuState, onMenuAction }: Props) {
         key: "view",
         label: "显示",
         entries: [
+          {
+            kind: "item",
+            label: "左侧目录",
+            icon: PanelLeft,
+            mode: "kb",
+            checked: s.leftSidebar,
+            action: { action: "view", key: "leftSidebar", value: !s.leftSidebar },
+          },
           {
             kind: "item",
             label: "右侧面板",

@@ -15,6 +15,7 @@ import {
   House,
   ListChecks,
   MoreHorizontal,
+  PanelLeftClose,
   Palette,
   PenLine,
   Pin,
@@ -145,6 +146,8 @@ interface DocTreeProps {
   catalogOpen?: boolean;
   /** 切换首页;未传则不渲染入口行 */
   onToggleCatalog?: () => void;
+  /** 收起整个左侧目录面板(与「显示 → 左侧目录」同口径);传入时在「更多」菜单展示入口 */
+  onCollapseSidebar?: () => void;
 }
 
 export type DropZone = "before" | "after" | "into";
@@ -917,6 +920,7 @@ export function DocTree({
   resizing,
   catalogOpen = false,
   onToggleCatalog,
+  onCollapseSidebar,
 }: DocTreeProps) {
   const dragPath = useRef<string | null>(null);
   const [dropHint, setDropHintState] = useState<{ path: string; zone: DropZone } | null>(null);
@@ -1589,7 +1593,16 @@ export function DocTree({
                       </button>
                     </DropdownMenuTrigger>
                   </Hint>
-                  <DropdownMenuContent align="end" alignOffset={-4}>
+                  <DropdownMenuContent align="end" alignOffset={-4} className="w-52">
+                    {onCollapseSidebar && (
+                      <>
+                        <DropdownMenuItem onClick={onCollapseSidebar}>
+                          <PanelLeftClose />
+                          <span className="whitespace-nowrap">收起左侧目录</span>
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                      </>
+                    )}
                     <DropdownMenuItem
                       disabled={moveFolders.length <= 1}
                       onClick={() => onSetAllCollapsed(false)}

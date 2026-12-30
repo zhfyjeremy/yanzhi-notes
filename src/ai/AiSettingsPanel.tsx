@@ -12,6 +12,8 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import type { AppSettings } from "../settings";
+import { AI_CONTEXT_OPTIONS } from "../settings";
+import { formatTokenCount } from "./context-budget";
 import { clearAiKey, hasAiKey, hostOfBaseUrl, listAiModels, setAiKey, testAiConnection } from "./client";
 import {
   AI_PROVIDERS,
@@ -471,6 +473,38 @@ export function AiSettingsPanel({
                   {manualModel ? "选择模型" : "手填模型"}
                 </Button>
               )}
+            </div>
+          </Field>
+
+          <Field
+            label="上下文窗口"
+            hint="单次请求可携带的上下文总量（含当前正文与此前对话）。按所用模型的上下文长度选择；正文超出时自动节选。"
+          >
+            <div
+              role="radiogroup"
+              aria-label="上下文窗口"
+              className="bg-settings-control grid grid-cols-4 gap-1 rounded-xl p-1"
+            >
+              {AI_CONTEXT_OPTIONS.map((n) => {
+                const active = settings.aiContextTokens === n;
+                return (
+                  <button
+                    key={n}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => onChange({ aiContextTokens: n })}
+                    className={cn(
+                      "h-8 cursor-pointer rounded-lg text-[12px] font-medium tabular-nums transition-all",
+                      active
+                        ? "bg-editor text-foreground shadow-sm"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {formatTokenCount(n)}
+                  </button>
+                );
+              })}
             </div>
           </Field>
 

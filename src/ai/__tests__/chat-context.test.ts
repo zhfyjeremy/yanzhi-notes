@@ -4,13 +4,16 @@ import { TextSelection } from "@tiptap/pm/state";
 import { baseExtensions } from "../../editor/extensions";
 import { mdToHtml } from "../../editor/markdown/md-instance";
 import {
-  AI_CHAT_MAX_CONTEXT,
+  AI_CHAT_DEFAULT_CONTEXT_TOKENS,
+  AI_CHAT_HISTORY_TOKENS,
   buildChatPrompt,
+  chatContextBudget,
   formatChatTime,
   isBoundaryReply,
   isOffTopicQuestion,
   resolveChatAnchor,
   suggestQuickPrompts,
+  unwrapMarkdownDocumentFence,
   type AiChatTurn,
 } from "../chat-context";
 
@@ -49,13 +52,61 @@ describe("resolveChatAnchor", () => {
     }
   });
 
-  it("全文模式不提供回写区间并限制长度", () => {
-    const long = "字".repeat(AI_CHAT_MAX_CONTEXT + 500);
+  it("全文模式不提供回写区间并按上下文窗口预算节选", () => {
+    const budget = chatContextBudget(AI_CHAT_DEFAULT_CONTEXT_TOKENS);
+    const long = "字".repeat(budget.anchorTokens + 500);
     const editor = makeEditor(long);
-    const anchor = resolveChatAnchor(editor, "doc");
+    const anchor = resolveChatAnchor(editor, "doc", budget.anchorTokens);
     expect(anchor.scope).toBe("doc");
     expect(anchor.range).toBeNull();
-    expect(anchor.text.length).toBe(AI_CHAT_MAX_CONTEXT);
+    expect(anchor.text.length).toBe(budget.anchorTokens);
+    expect(anchor.truncated).toBe(true);
+    expect(anchor.tokens).toBeLessThanOrEqual(budget.anchorTokens);
+    expect(anchor.totalTokens).toBe(budget.anchorTokens + 500);
+  });
+
+  it("全文不按字数硬限:英文长文在 token 预算内整篇发送", () => {
+    const budget = chatContextBudget(AI_CHAT_DEFAULT_CONTEXT_TOKENS);
+    const en = Array.from({ length: 2000 }, (_, i) => `word${i}`).join(" ");
+    const editor = makeEditor(en);
+    const anchor = resolveChatAnchor(editor, "doc");
+    expect(anchor.scope).toBe("doc");
+    expect(anchor.truncated).toBe(false);
+    expect(anchor.text).toBe(en);
+    expect(anchor.totalTokens).toBeGreaterThan(1500);
+    expect(anchor.tokens).toBeLessThanOrEqual(budget.anchorTokens);
+  });
+});
+
+describe("chatContextBudget", () => {
+  it("按上下文窗口总量分配正文与历史,合计不越过窗口", () => {
+    for (const total of [32000, 64000, 128000, 256000]) {
+      const b = chatContextBudget(total, 2048);
+      expect(b.totalTokens).toBe(total);
+      expect(b.anchorTokens + b.historyTokens).toBeLessThanOrEqual(total - 2048);
+      expect(b.historyTokens).toBeLessThanOrEqual(AI_CHAT_HISTORY_TOKENS);
+      expect(b.anchorTokens).toBeGreaterThan(total * 0.65);
+    }
+    // 窗口越大,正文可携带的预算越大
+    expect(chatContextBudget(256000, 2048).anchorTokens).toBeGreaterThan(
+      chatContextBudget(64000, 2048).anchorTokens * 3,
+    );
+  });
+
+  it("输出上限越大正文预算越小;非法/过小窗口回退到保护值", () => {
+    expect(chatContextBudget(64000, 16000).anchorTokens).toBeLessThan(
+      chatContextBudget(64000, 2048).anchorTokens,
+    );
+    expect(chatContextBudget(Number.NaN).totalTokens).toBe(AI_CHAT_DEFAULT_CONTEXT_TOKENS);
+    expect(chatContextBudget(100).totalTokens).toBe(8000);
+  });
+
+  it("256k 窗口下 15 万字正文可整篇发送", () => {
+    const budget = chatContextBudget(256000, 2048);
+    const editor = makeEditor("字".repeat(150000));
+    const anchor = resolveChatAnchor(editor, "doc", budget.anchorTokens);
+    expect(anchor.truncated).toBe(false);
+    expect(anchor.text.length).toBe(150000);
   });
 });
 
@@ -76,16 +127,29 @@ describe("buildChatPrompt", () => {
     expect(p.user).toContain("【本次问题】\n更正式");
   });
 
-  it("历史轮数有上限,超长单轮被截断", () => {
+  it("历史轮数有上限,超长单轮按 token 预算截断", () => {
     const anchor = { scope: "block" as const, text: "段落", range: null };
     const turns: AiChatTurn[] = Array.from({ length: 20 }, (_, i) => ({
       role: i % 2 === 0 ? "user" : "assistant",
-      text: `T${i}-${"x".repeat(2000)}`,
+      text: `T${i}-${"字".repeat(2000)}`,
     }));
     const p = buildChatPrompt(anchor, turns, "继续");
     expect(p.user).not.toContain("T0-");
     expect(p.user).toContain("T19-");
     expect(p.user.split("T")[1]?.length).toBeLessThan(1600);
+    expect(p.stats.historyTokens).toBeLessThanOrEqual(AI_CHAT_HISTORY_TOKENS);
+  });
+
+  it("按传入的历史预算收缩上文,不影响正文", () => {
+    const anchor = { scope: "block" as const, text: "段落", range: null };
+    const turns: AiChatTurn[] = [
+      { role: "user", text: "润色" },
+      { role: "assistant", text: "字".repeat(1200) },
+    ];
+    const tight = buildChatPrompt(anchor, turns, "继续", 600);
+    expect(tight.stats.historyTokens).toBeLessThanOrEqual(600);
+    expect(tight.user).toContain("【当前段落】\n段落");
+    expect(tight.user).not.toContain("字".repeat(800));
   });
 });
 
@@ -153,5 +217,49 @@ describe("suggestQuickPrompts", () => {
 
   it("当前选区为空时不显示快捷动作", () => {
     expect(suggestQuickPrompts(anchor("", "selection"))).toEqual([]);
+  });
+
+  it("空白文档/空段落给起草类动作", () => {
+    expect(suggestQuickPrompts(anchor("", "block"))).toEqual([
+      "起草一份写作提纲",
+      "写一份项目周报",
+      "生成会议纪要模板",
+    ]);
+    expect(suggestQuickPrompts(anchor("", "doc"))).toEqual([
+      "起草一份写作提纲",
+      "写一份项目周报",
+      "生成会议纪要模板",
+    ]);
+  });
+});
+
+describe("起草模式", () => {
+  it("起草类提问不被判为闲聊", () => {
+    expect(isOffTopicQuestion("帮我写一份项目周报")).toBe(false);
+    expect(isOffTopicQuestion("起草一份会议纪要模板")).toBe(false);
+    expect(isOffTopicQuestion("今天天气怎么样")).toBe(true);
+  });
+
+  it("空上下文时系统提示切换为起草指令且上下文块标明暂无正文", () => {
+    const p = buildChatPrompt(
+      { scope: "block", text: "", range: { from: 1, to: 1 } },
+      [],
+      "帮我写一份项目周报",
+    );
+    expect(p.system).toContain("当前上下文为空");
+    expect(p.system).toContain("起草");
+    expect(p.user).toContain("（暂无正文）");
+    expect(p.user).toContain("帮我写一份项目周报");
+  });
+
+  it("剥掉整篇 markdown 围栏,保留内部代码块与真正代码回答", () => {
+    const fenced = "```markdown\n# 周报\n\n```ts\nconst a = 1;\n```\n```";
+    expect(unwrapMarkdownDocumentFence(fenced)).toBe("# 周报\n\n```ts\nconst a = 1;\n```");
+    expect(unwrapMarkdownDocumentFence("```ts\nconst a = 1;\n```")).toBe(
+      "```ts\nconst a = 1;\n```",
+    );
+    expect(unwrapMarkdownDocumentFence("# 周报\n\n本周完成三件事。")).toBe(
+      "# 周报\n\n本周完成三件事。",
+    );
   });
 });

@@ -1,9 +1,15 @@
 import { useCallback, useRef, useState } from "react";
 import type { Editor } from "@tiptap/core";
 import type { AppSettings } from "../settings";
-import { aiActionById, type AiActionId, type AiApplyMode } from "./actions";
+import {
+  actionSystemPrompt,
+  actionTemperature,
+  aiActionById,
+  type AiActionId,
+  type AiApplyMode,
+} from "./actions";
 import { applyAiResult, copyAiText, prefixContext, selectionText } from "./apply";
-import { aiChat, cancelAi, hostOfBaseUrl } from "./client";
+import { aiChatStream, cancelAi, hostOfBaseUrl } from "./client";
 import { resolveCodeBlockContext } from "./node-context";
 import {
   filterWikiSuggestOutput,
@@ -193,18 +199,27 @@ export function useAiSession(
       });
 
       try {
-        const text = await aiChat({
-          baseUrl: settings.aiBaseUrl,
-          model: settings.aiModel,
-          system: action.system,
-          user: action.userPrompt(ctx, promptOption),
-          temperature: settings.aiTemperature,
-          maxTokens: settings.aiMaxTokens,
-          requestId,
-        });
+        const res = await aiChatStream(
+          {
+            baseUrl: settings.aiBaseUrl,
+            model: settings.aiModel,
+            system: actionSystemPrompt(action),
+            user: action.userPrompt(ctx, promptOption),
+            temperature: actionTemperature(action, settings.aiTemperature),
+            maxTokens: settings.aiMaxTokens,
+            requestId,
+          },
+          (delta) => {
+            // 运行中实时把增量拼进结果条,让长输出(拆段/大纲)可见
+            if (reqRef.current !== requestId) return;
+            setState((s) => (s.phase === "running" ? { ...s, result: s.result + delta } : s));
+          },
+        );
         if (reqRef.current !== requestId) return;
         const result =
-          action.id === "wikiSuggest" ? filterWikiSuggestOutput(text, wikiDocs) : text;
+          action.id === "wikiSuggest"
+            ? filterWikiSuggestOutput(res.text, wikiDocs)
+            : res.text;
         setState((s) => ({
           ...s,
           phase: "result",

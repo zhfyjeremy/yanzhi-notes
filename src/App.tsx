@@ -32,7 +32,14 @@ import { TemplatePicker } from "./kb/TemplatePicker";
 import { TemplateManager } from "./kb/TemplateManager";
 import { templateToContent, uniqueTemplateName } from "./kb/templates";
 import { compressImageFile, isImageFile, isImagePath } from "./kb/image-compress";
-import { accentVarsOf, useSettings } from "./settings";
+import {
+  accentVarsOf,
+  useSettings,
+  AI_PANEL_WIDTH_MIN,
+  aiPanelMaxWidth,
+  clampAiPanelWidth,
+  DEFAULT_AI_PANEL_WIDTH,
+} from "./settings";
 import type { CodeThemeId, DocxCodeThemeMode } from "./settings";
 import { useAiSession } from "./ai/useAiSession";
 import { AiChatPanel } from "./ai/AiChatPanel";
@@ -619,8 +626,40 @@ function App() {
   const titleAi = useTitleAiSession(settings, promptAiSetup, showToast);
   /** 右侧 AI 面板(PRD §7.8 辅助项):会话级开关,关闭 AI 总开关时自动收起 */
   const [aiPanelOpen, setAiPanelOpen] = useState(false);
-  /** 加宽态:至少占窗口一半,便于长回复阅读与连续追问 */
-  const [aiPanelWide, setAiPanelWide] = useState(false);
+  /** AI 面板宽度:与左栏一样由分隔条拖动调整并持久化,松手才写 settings */
+  const [aiPanelWidth, setAiPanelWidth] = useState(settings.aiPanelWidth);
+  const [aiPanelResizing, setAiPanelResizing] = useState(false);
+  const aiPanelWidthRef = useRef(aiPanelWidth);
+  const applyAiPanelWidth = useCallback((next: number) => {
+    aiPanelWidthRef.current = next;
+    setAiPanelWidth(next);
+  }, []);
+  useEffect(() => {
+    if (settingsReady) applyAiPanelWidth(clampAiPanelWidth(settings.aiPanelWidth));
+  }, [settingsReady, settings.aiPanelWidth, applyAiPanelWidth]);
+  // 窗口尺寸变化时重新夹取上限(放大时也要让 aria-valuemax 与拖动上限同步刷新)
+  const [viewportWidth, setViewportWidth] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth : 1440,
+  );
+  useEffect(() => {
+    const onResize = () => {
+      setViewportWidth(window.innerWidth);
+      const next = clampAiPanelWidth(aiPanelWidthRef.current, window.innerWidth);
+      if (next !== aiPanelWidthRef.current) applyAiPanelWidth(next);
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [applyAiPanelWidth]);
+  /** 加宽态由宽度派生:点击加宽按钮切到至少半屏,再点回到默认宽度 */
+  const aiPanelWide = aiPanelWidth > DEFAULT_AI_PANEL_WIDTH + 60;
+  const toggleAiPanelWide = () => {
+    applyAiPanelWidth(
+      aiPanelWide
+        ? DEFAULT_AI_PANEL_WIDTH
+        : clampAiPanelWidth(Math.round(window.innerWidth * 0.52)),
+    );
+    updateSettings({ aiPanelWidth: aiPanelWidthRef.current });
+  };
   const [aiPanelHost, setAiPanelHost] = useState<string | null>(null);
   const aiPanelCancelRef = useRef<(() => void) | null>(null);
   useEffect(() => {
@@ -1385,7 +1424,8 @@ function App() {
           } else if (action === "view" && key && typeof value === "boolean") {
         // 显示菜单勾选项:目标值由 Rust 算好(!当前镜像),前端照单应用。
         // 单文件时「大纲」只切左侧大纲,不改知识库右栏偏好。
-        if (key === "panel") updateSettings({ showRightPanel: value });
+        if (key === "leftSidebar") updateSettings({ showLeftSidebar: value });
+        else if (key === "panel") updateSettings({ showRightPanel: value });
         else if (key === "toolbar") updateSettings({ showToolbar: value });
         else if (key === "outline") {
           if (single.active) setSingleOutlineOpen(value);
@@ -1428,6 +1468,7 @@ function App() {
     if (!isTauriEnv() || /Win/i.test(navigator.userAgent) || !kb.booted) return;
     void import("@tauri-apps/api/core").then(({ invoke }) =>
       invoke("set_view_state", {
+        leftSidebar: settings.showLeftSidebar,
         panel: settings.showRightPanel,
         toolbar: settings.showToolbar,
         focus: focusMode,
@@ -1444,6 +1485,7 @@ function App() {
   }, [
     kb.booted,
     hasDoc,
+    settings.showLeftSidebar,
     settings.showRightPanel,
     settings.showToolbar,
     settings.showOutline,
@@ -1724,6 +1766,11 @@ function App() {
         focusGlobalSearch();
         return;
       }
+      if (shortcutMatches(e, settings.shortcuts.toggleSidebar)) {
+        e.preventDefault();
+        updateSettings({ showLeftSidebar: !settings.showLeftSidebar });
+        return;
+      }
       if (shortcutMatches(e, settings.shortcuts.focus)) {
         e.preventDefault();
         setFocusMode((v) => !v);
@@ -1753,7 +1800,7 @@ function App() {
     // capture:Ctrl+Tab 先于 TabIndent,应用级组合键也不会被编辑器先消化
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [editor, kb.navBack, kb.navForward, kb.tabs, openSettings, requestSingleAction, saveKbNow, settings.shortcuts, single.active, single.save, single.saveAs]);
+  }, [editor, kb.navBack, kb.navForward, kb.tabs, openSettings, requestSingleAction, saveKbNow, settings.shortcuts, settings.showLeftSidebar, single.active, single.save, single.saveAs]);
 
   const handleSingleReady = useCallback((e: Editor) => {
     setEditor(e);
@@ -2607,6 +2654,7 @@ function App() {
   const windowMenuState: WindowMenuState = {
     singleFile: single.active,
     hasDoc,
+    leftSidebar: settings.showLeftSidebar,
     panel: settings.showRightPanel,
     outline: settings.showOutline,
     backlinks: settings.showBacklinks,
@@ -2860,7 +2908,7 @@ function App() {
       />
       {/* 顶距略收:紧贴窗口头/系统菜单栏,两侧/底保留呼吸 */}
       <div className="shell-main flex min-h-0 flex-1 gap-3 px-3 pt-2 pb-3">
-        {!focusMode && (
+        {!focusMode && settings.showLeftSidebar && (
           <DocTree
             root={kb.kbRoot}
             tree={shownTree}
@@ -2927,10 +2975,11 @@ function App() {
             resizing={sidebarResizing}
             catalogOpen={catalogOpen}
             onToggleCatalog={() => setCatalogOpen((v) => !v)}
+            onCollapseSidebar={() => updateSettings({ showLeftSidebar: false })}
           />
         )}
         {/* 左栏 ↔ 正文 之间的可拖拽分隔条:悬停加粗高亮,拖动改左栏宽度,右侧正文平滑收缩 */}
-        {!focusMode && (
+        {!focusMode && settings.showLeftSidebar && (
           <SidebarResizer
             width={sidebarWidth}
             onWidthChange={applySidebarWidth}
@@ -2954,6 +3003,8 @@ function App() {
               onCloseOthers={(tabId) => void closeOtherDocTabs(tabId)}
               onCloseLeft={(tabId) => void closeLeftDocTabs(tabId)}
               onCloseRight={(tabId) => void closeRightDocTabs(tabId)}
+              showSidebarToggle={!settings.showLeftSidebar}
+              onToggleSidebar={() => updateSettings({ showLeftSidebar: true })}
               onReorder={kb.reorderDocTabs}
               onReveal={revealTreeEntry}
             />
@@ -3035,16 +3086,33 @@ function App() {
             />
           )}
         </div>
+        {/* 正文 ↔ AI 面板 之间的可拖拽分隔条:与左栏同款交互,松手落盘宽度 */}
+        {!focusMode && !catalogOpen && settings.showRightPanel && kbEditor && aiPanelOpen && settings.aiEnabled && (
+          <SidebarResizer
+            side="right"
+            width={aiPanelWidth}
+            min={AI_PANEL_WIDTH_MIN}
+            max={aiPanelMaxWidth(viewportWidth)}
+            defaultWidth={DEFAULT_AI_PANEL_WIDTH}
+            label="调整 AI 面板宽度"
+            title="拖动调整 AI 面板宽度,双击复位"
+            resizerKey="ai-panel"
+            onWidthChange={applyAiPanelWidth}
+            onDragStateChange={(dragging) => {
+              setAiPanelResizing(dragging);
+              // 松手时落盘一次(拖动过程不写 settings,避免高频 IO)
+              if (!dragging) updateSettings({ aiPanelWidth: aiPanelWidthRef.current });
+            }}
+          />
+        )}
         {!focusMode && !catalogOpen && settings.showRightPanel && kbEditor && (
           <aside
             aria-label="右侧面板"
+            style={aiPanelOpen && settings.aiEnabled ? { width: aiPanelWidth } : undefined}
             className={cn(
               "shell-panel border-border-subtle bg-sidebar flex shrink-0 flex-col overflow-hidden rounded-2xl border shadow-[0_10px_28px_-20px_color-mix(in_oklab,var(--foreground)_18%,transparent)] transition-[width] duration-200 ease-out motion-reduce:transition-none",
-              aiPanelOpen && aiPanelWide
-                ? "w-[52vw] max-w-[75vw]"
-                : aiPanelOpen
-                  ? "w-[340px]"
-                  : "w-64",
+              aiPanelResizing && "transition-none",
+              !(aiPanelOpen && settings.aiEnabled) && "w-64",
             )}
           >
             {aiPanelOpen && settings.aiEnabled ? (
@@ -3058,7 +3126,7 @@ function App() {
                 docKey={kb.currentPath ?? ""}
                 cancelRef={aiPanelCancelRef}
                 wide={aiPanelWide}
-                onToggleWide={() => setAiPanelWide((v) => !v)}
+                onToggleWide={toggleAiPanelWide}
               />
             ) : (
               <>

@@ -545,14 +545,16 @@ body {
   border-radius: 0.25rem;
 }
 
-/* 左栏与正文之间的边框合并到 resizer 自身(仅平铺模式);
-   右侧面板与正文之间没有 resizer,去掉正文右边框、保留 aside 自身的 1px 左边框,
+/* 左栏/正文与右侧 AI 面板之间的边框合并到 resizer 自身(仅平铺模式);
+   未开 AI 面板时右侧不含 resizer,去掉正文右边框、保留 aside 自身的 1px 左边框,
    避免两层面板边框叠成 2px 粗线 */
-:root[data-ui-style="flat"] .shell-panel:has(+ [data-resizer="sidebar"]) {
+:root[data-ui-style="flat"] .shell-panel:has(+ [data-resizer="sidebar"]),
+:root[data-ui-style="flat"] .shell-panel:has(+ [data-resizer="ai-panel"]) {
   border-right-width: 0 !important;
 }
 
-:root[data-ui-style="flat"] [data-resizer="sidebar"] + .shell-panel {
+:root[data-ui-style="flat"] [data-resizer="sidebar"] + .shell-panel,
+:root[data-ui-style="flat"] [data-resizer="ai-panel"] + .shell-panel {
   border-left-width: 0 !important;
 }
 
@@ -765,6 +767,92 @@ body {
   animation: yz-ai-dot 1.05s ease-in-out infinite;
 }
 
+/* AI 面板等待/生成状态:淡灰文字 + 一道更深的灰带扫过(DeepSeek「深度思考中」式流光),不套气泡底。
+   用 foreground 透明度而非固定色:浅色主题下淡→深,深色主题下暗→亮,均自适应。 */
+.ai-status-text {
+  display: inline-block;
+  width: fit-content;
+  max-width: 100%;
+  color: var(--muted-foreground);
+  background-image: linear-gradient(
+    90deg,
+    color-mix(in oklab, var(--foreground) 22%, transparent) 0%,
+    color-mix(in oklab, var(--foreground) 22%, transparent) 36%,
+    color-mix(in oklab, var(--foreground) 64%, transparent) 50%,
+    color-mix(in oklab, var(--foreground) 22%, transparent) 64%,
+    color-mix(in oklab, var(--foreground) 22%, transparent) 100%
+  );
+  background-size: 200% 100%;
+  /* 必须 repeat:no-repeat 时渐变移出可见区会让文字变透明,看起来像「慢慢浮现」 */
+  background-repeat: repeat;
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: yz-ai-shimmer 1.5s linear infinite;
+}
+
+@keyframes yz-ai-shimmer {
+  /* background-position 增大时背景图实际向左移(百分比基于 容器−图宽 的负差),
+     所以从 200% 走到 0% 才是光带沿阅读方向从左往右扫 */
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: 0% 0;
+  }
+}
+
+/* 深度思考折叠块(DeepSeek 式):流式期间展开,完成后自动折叠成一句「已深度思考(用时 N 秒)」 */
+.ai-thought {
+  margin: 0 0 6px;
+}
+.ai-thought:last-child {
+  margin-bottom: 0;
+}
+.ai-thought > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  list-style: none;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  line-height: 1.4;
+  user-select: none;
+}
+.ai-thought > summary::-webkit-details-marker {
+  display: none;
+}
+.ai-thought > summary::after {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-right: 1.25px solid currentColor;
+  border-bottom: 1.25px solid currentColor;
+  transform: rotate(45deg) translateY(-1px);
+  transition: transform 120ms ease;
+  opacity: 0.7;
+}
+.ai-thought[open] > summary::after {
+  transform: rotate(-135deg) translateY(-1px);
+}
+.ai-thought > summary:hover {
+  color: var(--foreground);
+}
+.ai-thought-body {
+  margin-top: 6px;
+  max-height: 200px;
+  overflow-y: auto;
+  border-radius: 8px;
+  background: var(--settings-control);
+  color: var(--muted-foreground);
+  padding: 8px 10px;
+  font-size: 11px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 /* 右侧 AI 面板回复气泡内的极简 Markdown 排版(仅展示,不写入文档) */
 .ai-chat-md > :first-child {
   margin-top: 0;
@@ -809,6 +897,141 @@ body {
 .ai-chat-md a {
   color: var(--link);
   text-decoration: underline;
+}
+.ai-chat-md h1,
+.ai-chat-md h2,
+.ai-chat-md h3,
+.ai-chat-md h4,
+.ai-chat-md h5,
+.ai-chat-md h6 {
+  margin: 0.6em 0 0.3em;
+  font-size: 1.02em;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.ai-chat-md mark {
+  padding: 0 0.12em;
+  border-radius: 3px;
+  background: color-mix(in oklab, var(--primary) 24%, transparent);
+  color: inherit;
+}
+.ai-chat-md u {
+  text-underline-offset: 2px;
+}
+.ai-chat-md hr {
+  margin: 0.6em 0;
+  border: 0;
+  border-top: 1px solid color-mix(in oklab, var(--foreground) 12%, transparent);
+}
+.ai-chat-md table {
+  width: 100%;
+  margin: 0.5em 0;
+  border-collapse: collapse;
+  font-size: 0.95em;
+}
+.ai-chat-md th,
+.ai-chat-md td {
+  padding: 0.25em 0.5em;
+  border: 1px solid color-mix(in oklab, var(--foreground) 12%, transparent);
+  text-align: left;
+  vertical-align: top;
+}
+.ai-chat-md th {
+  font-weight: 600;
+  background: color-mix(in oklab, var(--foreground) 4%, transparent);
+}
+.ai-chat-md .ai-callout {
+  margin: 0.45em 0;
+  padding: 0.45em 0.65em;
+  border-left: 3px solid var(--callout-c, var(--primary));
+  border-radius: 6px;
+  background: var(--callout-bg, color-mix(in oklab, var(--primary) 7%, transparent));
+}
+.ai-chat-md .ai-callout[data-callout="info"] {
+  --callout-c: var(--callout-info, var(--primary));
+  --callout-bg: var(--callout-info-bg, color-mix(in oklab, var(--primary) 7%, transparent));
+}
+.ai-chat-md .ai-callout[data-callout="success"] {
+  --callout-c: var(--callout-success, var(--primary));
+  --callout-bg: var(--callout-success-bg, color-mix(in oklab, var(--primary) 7%, transparent));
+}
+.ai-chat-md .ai-callout[data-callout="warning"] {
+  --callout-c: var(--callout-warning, var(--primary));
+  --callout-bg: var(--callout-warning-bg, color-mix(in oklab, var(--primary) 7%, transparent));
+}
+.ai-chat-md .ai-callout[data-callout="caution"] {
+  --callout-c: var(--callout-caution, var(--destructive));
+  --callout-bg: var(--callout-caution-bg, color-mix(in oklab, var(--destructive) 8%, transparent));
+}
+.ai-chat-md .ai-callout-head {
+  margin-bottom: 0.15em;
+  color: var(--callout-c, var(--primary));
+  font-weight: 600;
+  font-size: 0.95em;
+}
+.ai-chat-md .ai-callout > :first-child + * {
+  margin-top: 0;
+}
+.ai-chat-md .yz-math-inline {
+  display: inline-block;
+  padding: 0 0.06em;
+}
+.ai-chat-md .yz-math-block {
+  margin: 0.5em 0;
+  overflow-x: auto;
+}
+.ai-chat-md .yz-math-block .katex-display {
+  margin: 0;
+  text-align: left;
+}
+.ai-chat-md .ai-wiki-link {
+  color: var(--link);
+  border-bottom: 1px dashed color-mix(in oklab, var(--link) 55%, transparent);
+}
+.ai-chat-md details {
+  margin: 0.4em 0;
+  padding-left: 0.5em;
+  border-left: 2px solid color-mix(in oklab, var(--foreground) 10%, transparent);
+}
+.ai-chat-md details > summary {
+  cursor: pointer;
+  color: var(--muted-foreground);
+}
+.ai-chat-md .ai-task-item {
+  list-style: none;
+  margin-left: -1.1em;
+}
+.ai-chat-md .ai-task-item::before {
+  content: "☐";
+  margin-right: 0.35em;
+  opacity: 0.75;
+}
+.ai-chat-md .ai-task-item[data-checked="true"]::before {
+  content: "☑";
+  color: var(--primary);
+  opacity: 1;
+}
+.ai-chat-md .ai-chat-raw-html {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.9em;
+  white-space: pre-wrap;
+  word-break: break-all;
+  opacity: 0.75;
+}
+.ai-chat-md .ai-mermaid {
+  margin: 0.45em 0;
+  padding: 0.5em;
+  overflow-x: auto;
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--foreground) 4%, transparent);
+  font-size: 0.92em;
+}
+.ai-chat-md .ai-mermaid svg {
+  max-width: 100%;
+  height: auto;
+}
+.ai-chat-md .ai-mermaid-error {
+  color: var(--muted-foreground);
 }
 
 .yz-ai-spark {
@@ -922,6 +1145,15 @@ body {
   .yz-ai-panel-in,
   .yz-ai-hint-in {
     animation: none;
+  }
+  .ai-status-text {
+    animation: none;
+    background-image: none;
+    -webkit-text-fill-color: currentColor;
+    color: var(--muted-foreground);
+  }
+  .ai-thought > summary::after {
+    transition: none;
   }
 }
 

@@ -7,6 +7,7 @@ import {
   FileText,
   House,
   Loader2,
+  PanelLeft,
   X,
 } from "lucide-react";
 import type { DocTab } from "./doc-tabs";
@@ -26,6 +27,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
+import { Hint } from "@/components/hint";
 import { cn } from "@/lib/utils";
 
 /**
@@ -79,6 +81,9 @@ export interface DocTabsProps {
   onCloseRight: (id: string) => void;
   onReorder: (from: number, to: number) => void;
   onReveal: (rel: string) => void;
+  /** 左侧目录已收起时,在标签栏最左侧显示唤回按钮 */
+  showSidebarToggle?: boolean;
+  onToggleSidebar?: () => void;
 }
 
 export function DocTabs({
@@ -94,6 +99,8 @@ export function DocTabs({
   onCloseRight,
   onReorder,
   onReveal,
+  showSidebarToggle = false,
+  onToggleSidebar,
 }: DocTabsProps) {
   const stripRef = useRef<HTMLDivElement | null>(null);
   const activeTabRef = useRef<HTMLButtonElement | null>(null);
@@ -271,6 +278,18 @@ export function DocTabs({
 
   return (
     <div className="chrome-tabs border-border-subtle bg-workspace/35 flex h-10 shrink-0 items-stretch gap-1 border-b px-2 pt-1.5">
+      {showSidebarToggle && onToggleSidebar && (
+        <Hint label="展开左侧目录">
+          <button
+            type="button"
+            aria-label="展开左侧目录"
+            className="text-muted-foreground hover:text-foreground hover:bg-hover mb-1 flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md"
+            onClick={onToggleSidebar}
+          >
+            <PanelLeft className="size-4" />
+          </button>
+        </Hint>
+      )}
       <div
         ref={stripRef}
         className="flex min-w-0 flex-1 items-stretch gap-1 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"

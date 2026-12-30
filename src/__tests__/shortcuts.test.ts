@@ -33,6 +33,9 @@ describe("V3 快捷键自定义", () => {
     expect(bindings.find).toBe(DEFAULT_SHORTCUTS.find);
     expect(bindings.aiMenu).toBe(DEFAULT_SHORTCUTS.aiMenu);
     expect(DEFAULT_SHORTCUTS.aiMenu).toBe("Mod+Shift+KeyA");
+    // 左侧目录显隐快捷键不与既有全局键冲突
+    expect(bindings.toggleSidebar).toBe("Mod+Shift+KeyL");
+    expect(shortcutConflict(bindings, "toggleSidebar", "Mod+Shift+KeyL")).toBeNull();
     expect(shortcutConflict(bindings, "navBack", "Mod+Alt+KeyF")).toBe("replace");
   });
 });

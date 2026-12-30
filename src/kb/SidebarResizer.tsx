@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { SIDEBAR_WIDTH_MAX, SIDEBAR_WIDTH_MIN, clampSidebarWidth } from "../settings";
+import { SIDEBAR_WIDTH_MAX, SIDEBAR_WIDTH_MIN, DEFAULT_SIDEBAR_WIDTH } from "../settings";
 
 /**
- * 左栏(目录树)与正文之间的可拖拽分隔条。
+ * 面板之间的可拖拽分隔条(左栏 ↔ 正文、正文 ↔ 右侧 AI 面板共用)。
  *
  * 交互:
  * - 常态:一条 1px 细线(相邻面板边框由全局样式合并,避免三线叠加)
  * - 悬停/拖动:线加粗到 2px 并染主色,带轻微投影;鼠标变 col-resize
- * - 拖动:实时改宽度;拖动中禁用 transition 保证跟手(0 延迟),
- *   松手后恢复 transition,右侧正文区随之平滑收缩
+ * - 拖动:实时改宽度;拖动中通知父级关掉 transition 保证跟手(0 延迟),
+ *   松手后恢复 transition,相邻面板平滑收缩
+ * - 双击复位 / 键盘微调(←/→ 或 Shift 加速,Home/End 跳到两端)
  *
- * 布局:自身宽度为 0,靠绝对定位的伪元素把命中区撑到 ±6px,
+ * 布局:自身宽度为 0(1px 视觉线),靠绝对定位的命中区撑到 ±6px,
  * 这样分隔条不额外撑开父级 gap,视觉线正好落在间隙中央。
  */
 export function SidebarResizer({
@@ -18,14 +19,30 @@ export function SidebarResizer({
   onWidthChange,
   onDragStateChange,
   className,
+  /** 分隔条所在面板在窗口的哪一侧:决定拖拽/键盘的方向语义 */
+  side = "left",
+  min = SIDEBAR_WIDTH_MIN,
+  max = SIDEBAR_WIDTH_MAX,
+  defaultWidth = DEFAULT_SIDEBAR_WIDTH,
+  label = "调整左栏宽度",
+  title = "拖动调整左栏宽度,双击复位",
+  resizerKey = "sidebar",
 }: {
-  /** 当前左栏宽度(px) */
+  /** 当前面板宽度(px) */
   width: number;
   /** 拖动过程中持续回调(实时宽度) */
   onWidthChange: (width: number) => void;
   /** 拖动开始/结束时通知父级(用于切换 transition 等) */
   onDragStateChange?: (dragging: boolean) => void;
   className?: string;
+  side?: "left" | "right";
+  min?: number;
+  max?: number;
+  defaultWidth?: number;
+  label?: string;
+  title?: string;
+  /** 用于平铺模式下按相邻关系合并边框 */
+  resizerKey?: string;
 }) {
   const [dragging, setDragging] = useState(false);
   // 拖动起点快照:startX + 起始宽度,避免用当前宽度累加导致漂移
@@ -35,6 +52,12 @@ export function SidebarResizer({
   /** 最新宽度:键盘微调基于它算下一步,不依赖父级重渲染时机 */
   const widthRef = useRef(width);
   widthRef.current = width;
+  /** 右栏分隔条在面板左侧:往左拖 = 变宽,与左栏方向相反 */
+  const dir = side === "right" ? -1 : 1;
+  const clamp = useCallback(
+    (v: number) => Math.min(max, Math.max(min, Math.round(v))),
+    [min, max],
+  );
 
   const finishDrag = useCallback(() => {
     dragStart.current = null;
@@ -55,7 +78,7 @@ export function SidebarResizer({
       if (!draggingRef.current) return;
       const start = dragStart.current;
       if (!start) return;
-      const next = clampSidebarWidth(start.width + (e.clientX - start.x));
+      const next = clamp(start.width + dir * (e.clientX - start.x));
       widthRef.current = next;
       onWidthChange(next);
     };
@@ -76,7 +99,7 @@ export function SidebarResizer({
       window.removeEventListener("mouseup", onUp);
       window.removeEventListener("blur", onBlur);
     };
-  }, [finishDrag, onWidthChange]);
+  }, [clamp, dir, finishDrag, onWidthChange]);
 
   const onMouseDown = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
@@ -93,47 +116,48 @@ export function SidebarResizer({
 
   // 双击回到默认宽度(常见分隔条惯例)
   const onDoubleClick = useCallback(() => {
-    const reset = clampSidebarWidth(undefined);
+    const reset = clamp(defaultWidth);
     widthRef.current = reset;
     onWidthChange(reset);
     // 双击复位也要落盘:宽度变了,得让父级把新值写进 settings
     onDragStateChange?.(false);
-  }, [onWidthChange, onDragStateChange]);
+  }, [clamp, defaultWidth, onWidthChange, onDragStateChange]);
 
   // 键盘微调:←/→ 每次 16px,Shift 加速到 48px,Home/End 跳到两端
+  // 右栏方向相反:← 变宽、→ 变窄,与拖动手感保持一致
   const onKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLDivElement>) => {
       const step = e.shiftKey ? 48 : 16;
       const current = widthRef.current;
       let next: number | null = null;
-      if (e.key === "ArrowLeft") next = current - step;
-      else if (e.key === "ArrowRight") next = current + step;
-      else if (e.key === "Home") next = SIDEBAR_WIDTH_MIN;
-      else if (e.key === "End") next = SIDEBAR_WIDTH_MAX;
+      if (e.key === "ArrowLeft") next = current - dir * step;
+      else if (e.key === "ArrowRight") next = current + dir * step;
+      else if (e.key === "Home") next = min;
+      else if (e.key === "End") next = max;
       if (next === null) return;
       e.preventDefault();
-      const clamped = clampSidebarWidth(next);
+      const clamped = clamp(next);
       widthRef.current = clamped;
       onWidthChange(clamped);
       // 键盘调完也要落盘
       onDragStateChange?.(false);
     },
-    [onWidthChange, onDragStateChange],
+    [clamp, dir, min, max, onWidthChange, onDragStateChange],
   );
 
   return (
     <div
       role="separator"
       aria-orientation="vertical"
-      aria-label="调整左栏宽度"
+      aria-label={label}
       aria-valuenow={Math.round(width)}
-      aria-valuemin={SIDEBAR_WIDTH_MIN}
-      aria-valuemax={SIDEBAR_WIDTH_MAX}
+      aria-valuemin={min}
+      aria-valuemax={max}
       // 可聚焦:分隔条除了鼠标拖动,还支持键盘 ←/→ 微调、Home/End 跳到边界
       tabIndex={0}
-      title="拖动调整左栏宽度,双击复位"
+      title={title}
       data-dragging={dragging ? "" : undefined}
-      data-resizer="sidebar"
+      data-resizer={resizerKey}
       className={[
         "group/resizer relative z-20 w-px shrink-0 cursor-col-resize",
         className ?? "",

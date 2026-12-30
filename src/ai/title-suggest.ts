@@ -6,7 +6,13 @@
  * 链路(标题=文件名,PRD 9.2)。
  */
 
-export const TITLE_AI_CONTEXT_LIMIT = 12_000;
+import { sampleContextText } from "./context-budget";
+
+/**
+ * 起标题只需抓住主题:超过 4k tokens 的文档做「开头 + 结尾 + 均匀抽样中段」节选,
+ * 既比只截开头更能覆盖全文主题,也避免为几个字的标题整篇发送。
+ */
+export const TITLE_AI_CONTEXT_TOKENS = 4000;
 export const TITLE_AI_MAX_OUTPUT = 3;
 
 export const TITLE_AI_SYSTEM = `你是中文文档标题助手。根据文档内容提出简短、具体、可作文件名的标题。
@@ -17,11 +23,11 @@ export const TITLE_AI_SYSTEM = `你是中文文档标题助手。根据文档内
 - 不带 .md 扩展名,不使用句号结尾。`;
 
 export function buildTitleContext(markdown: string): { text: string; chars: number; clipped: boolean } {
-  const chars = Array.from(markdown.trim());
+  const sampled = sampleContextText(markdown.trim(), TITLE_AI_CONTEXT_TOKENS);
   return {
-    text: chars.slice(0, TITLE_AI_CONTEXT_LIMIT).join(""),
-    chars: chars.length,
-    clipped: chars.length > TITLE_AI_CONTEXT_LIMIT,
+    text: sampled.text,
+    chars: sampled.totalChars,
+    clipped: sampled.truncated,
   };
 }
 

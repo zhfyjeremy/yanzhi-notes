@@ -5,6 +5,7 @@
  */
 
 export const SHORTCUT_ACTIONS = [
+  "toggleSidebar",
   "focus",
   "navBack",
   "navForward",
@@ -19,6 +20,7 @@ export type ShortcutAction = (typeof SHORTCUT_ACTIONS)[number];
 export type ShortcutBindings = Record<ShortcutAction, string>;
 
 export const SHORTCUT_LABELS: Record<ShortcutAction, string> = {
+  toggleSidebar: "展开/收起左侧目录",
   focus: "切换专注模式",
   navBack: "后退",
   navForward: "前进",
@@ -30,6 +32,7 @@ export const SHORTCUT_LABELS: Record<ShortcutAction, string> = {
 };
 
 export const DEFAULT_SHORTCUTS: ShortcutBindings = {
+  toggleSidebar: "Mod+Shift+KeyL",
   focus: "Mod+Shift+KeyF",
   navBack: "Mod+BracketLeft",
   navForward: "Mod+BracketRight",

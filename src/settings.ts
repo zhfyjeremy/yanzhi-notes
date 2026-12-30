@@ -36,6 +36,31 @@ export function clampSidebarWidth(v: unknown, dflt = DEFAULT_SIDEBAR_WIDTH): num
 }
 
 /**
+ * 右侧 AI 面板宽度约束。上限随窗口宽度动态收窄,
+ * 保证左栏和正文始终留有可读空间(与左栏分隔条共用同一组边界口径)。
+ */
+export const AI_PANEL_WIDTH_MIN = 300;
+export const AI_PANEL_WIDTH_MAX = 1200;
+export const DEFAULT_AI_PANEL_WIDTH = 340;
+
+/** 当前窗口下 AI 面板允许的最大宽度 */
+export function aiPanelMaxWidth(
+  viewportWidth = typeof window !== "undefined" ? window.innerWidth : 1440,
+): number {
+  return Math.min(
+    AI_PANEL_WIDTH_MAX,
+    Math.max(AI_PANEL_WIDTH_MIN, viewportWidth - SIDEBAR_WIDTH_MIN - 360),
+  );
+}
+
+/** 把任意输入夹到 AI 面板宽度合法区间 */
+export function clampAiPanelWidth(v: unknown, viewportWidth?: number): number {
+  const n =
+    typeof v === "number" && Number.isFinite(v) ? Math.round(v) : DEFAULT_AI_PANEL_WIDTH;
+  return Math.min(aiPanelMaxWidth(viewportWidth), Math.max(AI_PANEL_WIDTH_MIN, n));
+}
+
+/**
  * 内置代码块主题。所有主题都随应用打包,切换不发起网络请求;
  * `yanzhi` 表示跟随应用浅/深色与台面色,其余主题固定自身明暗。
  */
@@ -406,6 +431,8 @@ export interface AppSettings {
   /** §8 通用:关闭主窗口时隐藏到系统托盘/菜单栏,不退出;默认关 */
   closeToTray: boolean;
   /** 显示菜单勾选项(非设置页项,菜单「显示」控制):右侧大纲+反链面板 */
+  /** 左侧目录树面板是否显示(与右侧面板对称,可单独收起) */
+  showLeftSidebar: boolean;
   showRightPanel: boolean;
   /** 显示菜单勾选项:编辑器顶部格式工具栏 */
   showToolbar: boolean;
@@ -444,7 +471,19 @@ export interface AppSettings {
   aiTemperature: number;
   /** 0 = 不传 max_tokens */
   aiMaxTokens: number;
+  /**
+   * 上下文窗口总量(tokens):单次请求可携带的正文 + 此前对话上限,
+   * 与所用模型的上下文长度对齐;可在设置里选 32k / 64k / 128k / 256k。
+   */
+  aiContextTokens: number;
+  /** 右侧 AI 面板宽度(px):拖动分隔条调整后持久化,重启恢复 */
+  aiPanelWidth: number;
 }
+
+/** 上下文窗口可选档位(tokens):与主流模型上下文长度对齐 */
+export const AI_CONTEXT_OPTIONS = [32000, 64000, 128000, 256000] as const;
+export const AI_CONTEXT_MIN = 8000;
+export const AI_CONTEXT_MAX = 1000000;
 
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: "system",
@@ -471,6 +510,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   imageCompress: true,
   launch: "last",
   closeToTray: false,
+  showLeftSidebar: true,
   showRightPanel: true,
   showToolbar: true,
   showOutline: true,
@@ -492,6 +532,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   aiVerified: false,
   aiTemperature: 0.7,
   aiMaxTokens: 2048,
+  aiContextTokens: 128000,
+  aiPanelWidth: DEFAULT_AI_PANEL_WIDTH,
 };
 
 const clampInt = (v: unknown, dflt: number, min: number, max: number): number => {
@@ -577,6 +619,7 @@ export function parseSettings(raw: string): AppSettings {
       imageCompress: typeof v?.imageCompress === "boolean" ? v.imageCompress : true,
       launch: v?.launch === "welcome" ? "welcome" : "last",
       closeToTray: typeof v?.closeToTray === "boolean" ? v.closeToTray : false,
+      showLeftSidebar: typeof v?.showLeftSidebar === "boolean" ? v.showLeftSidebar : true,
       showRightPanel: typeof v?.showRightPanel === "boolean" ? v.showRightPanel : true,
       showToolbar: typeof v?.showToolbar === "boolean" ? v.showToolbar : true,
       showOutline: typeof v?.showOutline === "boolean" ? v.showOutline : true,
@@ -635,6 +678,13 @@ export function parseSettings(raw: string): AppSettings {
       })(),
       aiTemperature: clampNumber(v?.aiTemperature, 0.7, 0, 2),
       aiMaxTokens: clampInt(v?.aiMaxTokens, 2048, 0, 128000),
+      aiContextTokens: clampInt(
+        v?.aiContextTokens,
+        DEFAULT_SETTINGS.aiContextTokens,
+        AI_CONTEXT_MIN,
+        AI_CONTEXT_MAX,
+      ),
+      aiPanelWidth: clampAiPanelWidth(v?.aiPanelWidth),
     };
   } catch {
     return DEFAULT_SETTINGS;

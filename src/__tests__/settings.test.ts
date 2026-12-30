@@ -6,6 +6,10 @@ import {
   DEFAULT_SIDEBAR_WIDTH,
   SIDEBAR_WIDTH_MAX,
   SIDEBAR_WIDTH_MIN,
+  AI_PANEL_WIDTH_MIN,
+  aiPanelMaxWidth,
+  clampAiPanelWidth,
+  DEFAULT_AI_PANEL_WIDTH,
   accentPresetOf,
   accentVarsOf,
   applyTheme,
@@ -122,6 +126,11 @@ describe("settings 解析(PRD §8)", () => {
     );
     expect(parseSettings('{"aiTemperature":9}').aiTemperature).toBe(2);
     expect(parseSettings('{"aiMaxTokens":-1}').aiMaxTokens).toBe(0);
+    expect(parseSettings("{}").aiContextTokens).toBe(128000);
+    expect(parseSettings('{"aiContextTokens":256000}').aiContextTokens).toBe(256000);
+    expect(parseSettings('{"aiContextTokens":100}').aiContextTokens).toBe(8000);
+    expect(parseSettings('{"aiContextTokens":99999999}').aiContextTokens).toBe(1000000);
+    expect(parseSettings('{"aiContextTokens":"256000"}').aiContextTokens).toBe(128000);
     expect(parseSettings('{"aiVerified":true}').aiVerified).toBe(true);
     expect(parseSettings('{"aiVerified":"true"}').aiVerified).toBe(false);
     expect(JSON.stringify(parseSettings('{"aiEnabled":true}'))).not.toMatch(/sk-/);
@@ -148,7 +157,10 @@ describe("settings 解析(PRD §8)", () => {
     expect(parseSettings("{}").closeToTray).toBe(false);
     expect(parseSettings('{"closeToTray":"on"}').closeToTray).toBe(false);
   });
-  it("显示菜单项(右侧面板/工具栏):布尔直读,缺失或异型回 true(默认显示)", () => {
+  it("显示菜单项(左侧目录/右侧面板/工具栏):布尔直读,缺失或异型回 true(默认显示)", () => {
+    expect(parseSettings('{"showLeftSidebar":false}').showLeftSidebar).toBe(false);
+    expect(parseSettings('{"showLeftSidebar":0}').showLeftSidebar).toBe(true);
+    expect(parseSettings("{}").showLeftSidebar).toBe(true);
     expect(parseSettings('{"showRightPanel":false,"showToolbar":false}').showRightPanel).toBe(false);
     expect(parseSettings('{"showToolbar":false}').showToolbar).toBe(false);
     expect(parseSettings('{"showToolbar":"off"}').showToolbar).toBe(true);
@@ -188,6 +200,17 @@ describe("settings 解析(PRD §8)", () => {
     expect(parseSettings('{"sidebarWidth":10}').sidebarWidth).toBe(SIDEBAR_WIDTH_MIN);
     expect(parseSettings('{"sidebarWidth":null}').sidebarWidth).toBe(DEFAULT_SIDEBAR_WIDTH);
     expect(parseSettings('{"sidebarWidth":300.7}').sidebarWidth).toBe(301);
+  });
+  it("AI 面板宽度:按窗口动态上限钳制,缺失/异型回默认 340", () => {
+    expect(parseSettings('{"aiPanelWidth":420}').aiPanelWidth).toBe(420);
+    expect(parseSettings("{}").aiPanelWidth).toBe(DEFAULT_AI_PANEL_WIDTH);
+    expect(parseSettings('{"aiPanelWidth":"400"}').aiPanelWidth).toBe(DEFAULT_AI_PANEL_WIDTH);
+    expect(parseSettings('{"aiPanelWidth":9999}').aiPanelWidth).toBe(aiPanelMaxWidth());
+    expect(parseSettings('{"aiPanelWidth":10}').aiPanelWidth).toBe(AI_PANEL_WIDTH_MIN);
+    expect(parseSettings('{"aiPanelWidth":460.7}').aiPanelWidth).toBe(461);
+    // 窄窗口下上限收窄,给正文留出可读宽度
+    expect(clampAiPanelWidth(9999, 1000)).toBe(1000 - SIDEBAR_WIDTH_MIN - 360);
+    expect(clampAiPanelWidth(9999, 700)).toBe(AI_PANEL_WIDTH_MIN);
   });
   it("快捷键:合法组合逐项读取,缺失/冲突格式回默认", () => {
     const s = parseSettings(

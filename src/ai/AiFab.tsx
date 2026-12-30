@@ -5,6 +5,8 @@ import { cn } from "@/lib/utils";
 /**
  * 右下角 AI 悬浮入口(可拖拽):
  * - 实心主色圆钮,在浅色编辑区/右栏上都保持清晰对比
+ * - 光标语义:常态 pointer(主用途是点击),仅真正拖动超过阈值后才变 grabbing(手抓);
+ *   可拖动能力通过 title/aria-label 说明,避免一悬停就暗示"只能拖"
  * - 拖拽与点击分离:移动超过阈值视为拖动,不触发面板展开
  * - 位置写入 localStorage,并随窗口尺寸收缩回夹,避免跑出可视区
  */
@@ -125,12 +127,12 @@ export function AiFab({ open, onToggle }: { open: boolean; onToggle: () => void 
   return (
     <button
       type="button"
-      aria-label={open ? "收起 AI 助手" : "展开 AI 助手"}
+      aria-label={`${open ? "收起" : "展开"} AI 助手（可拖动调整位置）`}
       aria-pressed={open}
-      title={dragging ? "松开以放置" : `拖动调整位置 · 点击${open ? "收起" : "展开"} AI 助手`}
+      title={dragging ? "松开以放置" : `点击${open ? "收起" : "展开"} AI 助手 · 可拖动调整位置`}
       style={{ left: pos.x, top: pos.y }}
       className={cn(
-        "bg-primary text-primary-foreground absolute z-30 flex size-10 cursor-grab touch-none items-center justify-center rounded-full transition-[transform,box-shadow,filter] active:scale-95",
+        "bg-primary text-primary-foreground absolute z-30 flex size-10 cursor-pointer touch-none items-center justify-center rounded-full transition-[transform,box-shadow,filter] active:scale-95",
         dragging
           ? "scale-105 cursor-grabbing shadow-[0_16px_36px_-8px_color-mix(in_oklab,var(--foreground)_48%,transparent)]"
           : "shadow-[0_10px_28px_-8px_color-mix(in_oklab,var(--foreground)_38%,transparent)] hover:brightness-[1.05]",

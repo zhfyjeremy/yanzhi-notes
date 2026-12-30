@@ -92,8 +92,9 @@ export function AiChrome({
       const bottom = Math.max(start.bottom, end.bottom);
       const pref = parent?.getBoundingClientRect();
       const width = parent?.clientWidth ?? 0;
-      // running / result 都锚在选区水平中心,避免「裸点挂在行尾」与结果条错位
-      const halfWidth = phase === "running" ? 88 : 192;
+      // running / result 都锚在选区水平中心;流式已有内容时与结果条同宽
+      const hasStreamText = phase === "running" && session.state.result.length > 0;
+      const halfWidth = phase === "running" ? (hasStreamText ? 192 : 88) : 192;
       const anchorX = (left + right) / 2;
       const x = anchorX - (pref?.left ?? 0) + (parent?.scrollLeft ?? 0);
       const aboveViewport = top >= 250;
@@ -114,7 +115,7 @@ export function AiChrome({
       window.removeEventListener("scroll", position, true);
       window.removeEventListener("resize", position);
     };
-  }, [editor, session.state.phase, session.state.range]);
+  }, [editor, session.state.phase, session.state.range, session.state.result.length > 0]);
 
   // 焦点进入 AI 浮层后原生选区可能消失;用 decoration 保住“正在处理的范围”。
   useEffect(() => {
@@ -311,11 +312,14 @@ export function AiChrome({
             className={cn(
               "border-border-subtle bg-raised shadow-[0_10px_28px_-18px_color-mix(in_oklab,var(--foreground)_28%,transparent)]",
               session.state.phase === "running"
-                ? "yz-ai-running-chip flex items-center gap-2 rounded-full border px-2.5 py-1.5"
+                ? session.state.result.length > 0
+                  ? "yz-ai-running-chip flex w-[min(24rem,calc(100vw-2rem))] max-w-full flex-col gap-2 rounded-xl border px-3 py-2.5"
+                  : "yz-ai-running-chip flex items-center gap-2 rounded-full border px-2.5 py-1.5"
                 : "flex w-[min(24rem,calc(100vw-2rem))] max-w-full flex-col gap-2 rounded-xl border px-3 py-2.5",
             )}
           >
             {session.state.phase === "running" && (
+              <>
               <div
                 className="flex items-center gap-2"
                 role="status"
@@ -331,13 +335,19 @@ export function AiChrome({
                 </span>
                 <button
                   type="button"
-                  className="text-muted-foreground hover:bg-hover hover:text-foreground -mr-0.5 ml-0.5 rounded-full p-1"
+                  className="text-muted-foreground hover:bg-hover hover:text-foreground -mr-0.5 ml-auto rounded-full p-1"
                   onClick={() => void session.cancel()}
                   aria-label="取消"
                 >
                   <X className="size-3.5" />
                 </button>
               </div>
+              {session.state.result.length > 0 && (
+                <pre className="text-muted-foreground max-h-36 overflow-auto whitespace-pre-wrap text-[11px] leading-5">
+                  {session.state.result.slice(-900)}
+                </pre>
+              )}
+              </>
             )}
             {session.state.phase === "error" && (
               <div className="flex items-start gap-2 text-[12px]">

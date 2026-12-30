@@ -152,6 +152,8 @@ fn quit_app(app: tauri::AppHandle) {
 /// 前端变化时经 set_view_state 回写并重建菜单(勾选标记与界面一致)
 #[derive(Clone, Copy)]
 struct ViewFlagsInner {
+    /// 左侧目录树面板显隐(与右侧面板对称,仅知识库模式可用)
+    left_sidebar: bool,
     panel: bool,
     toolbar: bool,
     focus: bool,
@@ -172,6 +174,7 @@ struct ViewFlagsInner {
 impl Default for ViewFlagsInner {
     fn default() -> Self {
         Self {
+            left_sidebar: true,
             panel: true,
             toolbar: true,
             focus: false,
@@ -210,6 +213,7 @@ struct MenuHandles {
 
 #[derive(Default)]
 struct ViewMenuHandles {
+    left_sidebar: Option<CheckItem>,
     panel: Option<CheckItem>,
     outline: Option<CheckItem>,
     backlinks: Option<CheckItem>,
@@ -531,7 +535,7 @@ fn build_app_menu(app: &tauri::AppHandle) -> tauri::Result<()> {
         .select_all()
         .build()?;
 
-    // 显示勾选项:右侧面板(总开关)/ 四个分区(总开关关时置灰)/ 工具栏 / 专注模式。
+    // 显示勾选项:左侧目录 / 右侧面板(总开关)/ 四个分区(总开关关时置灰)/ 工具栏 / 专注模式。
     // 专注模式不加菜单快捷键:⌘⇧F 已由前端接管,菜单加速键会与 webview 双触发
     let graph = IconMenuItem::with_id_and_native_icon(
         app,
@@ -607,7 +611,17 @@ fn build_app_menu(app: &tauri::AppHandle) -> tauri::Result<()> {
     )?;
     let view_focus =
         CheckMenuItem::with_id(app, "yz_focus", "专注模式", true, flags.focus, None::<&str>)?;
+    // 左侧目录不加菜单加速键:⌘⇧L 已由前端接管,菜单加速键会与 webview 双触发
+    let view_left_sidebar = CheckMenuItem::with_id(
+        app,
+        "yz_view_left_sidebar",
+        "左侧目录",
+        !single,
+        flags.left_sidebar,
+        None::<&str>,
+    )?;
     let view = SubmenuBuilder::new(app, "显示")
+        .item(&view_left_sidebar)
         .item(&view_panel)
         .separator()
         .item(&view_outline)
@@ -719,6 +733,7 @@ fn build_app_menu(app: &tauri::AppHandle) -> tauri::Result<()> {
         let handles = app.state::<MenuHandles>();
         let mut h = handles.view.lock().unwrap();
         *h = ViewMenuHandles {
+            left_sidebar: Some(view_left_sidebar),
             panel: Some(view_panel),
             outline: Some(view_outline),
             backlinks: Some(view_backlinks),
@@ -841,6 +856,7 @@ async fn open_aux_window(
 #[allow(clippy::too_many_arguments)]
 fn set_view_state(
     app: tauri::AppHandle,
+    left_sidebar: Option<bool>,
     panel: Option<bool>,
     toolbar: Option<bool>,
     focus: Option<bool>,
@@ -856,6 +872,9 @@ fn set_view_state(
     let flags = {
         let state = app.state::<ViewFlags>();
         let mut flags = state.0.lock().unwrap();
+        if let Some(v) = left_sidebar {
+            flags.left_sidebar = v;
+        }
         if let Some(v) = panel {
             flags.panel = v;
         }
@@ -905,6 +924,10 @@ fn apply_view_flags_to_menu(app: &tauri::AppHandle, flags: ViewFlagsInner) {
     let h = handles.view.lock().unwrap();
 
     // 勾选项:勾选态 + 可用态(总开关关时分区置灰)
+    if let Some(i) = &h.left_sidebar {
+        let _ = i.set_checked(flags.left_sidebar);
+        let _ = i.set_enabled(!single);
+    }
     if let Some(i) = &h.panel {
         let _ = i.set_checked(flags.panel);
         let _ = i.set_enabled(!single);
@@ -1105,6 +1128,7 @@ pub fn run() {
                 // 单文件时「大纲」镜像 single_outline,不碰知识库右栏 outline。
                 let flags = *app.state::<ViewFlags>().0.lock().unwrap();
                 match id {
+                    "yz_view_left_sidebar" => serde_json::json!({ "action": "view", "key": "leftSidebar", "value": !flags.left_sidebar }),
                     "yz_view_panel" => serde_json::json!({ "action": "view", "key": "panel", "value": !flags.panel }),
                     "yz_view_toolbar" => serde_json::json!({ "action": "view", "key": "toolbar", "value": !flags.toolbar }),
                     "yz_view_source" => serde_json::json!({ "action": "view", "key": "source", "value": !flags.source }),
@@ -1218,6 +1242,7 @@ pub fn run() {
             ai::ai_list_models,
             ai::ai_test_connection,
             ai::ai_chat,
+            ai::ai_chat_stream,
             ai::ai_cancel,
             kb::import_docs,
             kb::export_text,

@@ -4,6 +4,7 @@
  */
 
 import type { Editor } from "@tiptap/core";
+import { withDialectBrief } from "./dialect";
 import { resolveCodeBlockContext } from "./node-context";
 
 export type AiActionId =
@@ -310,6 +311,45 @@ export const AI_GROUP_LABEL: Record<AiActionGroup, string> = {
 
 export function aiActionById(id: AiActionId): AiActionDef {
   return AI_ACTIONS.find((a) => a.id === id)!;
+}
+
+/**
+ * 拼出实际发送的 system:仅「输出会回写 Markdown 正文」的动作附方言提示。
+ * 代码 / Mermaid / LaTeX 有独立格式约束,双链建议已有严格候选规则,都不拼。
+ */
+export function actionSystemPrompt(def: AiActionDef): string {
+  const markdownOut = (def.applyMode ?? "markdown") === "markdown" && def.id !== "wikiSuggest";
+  return markdownOut ? withDialectBrief(def.system) : def.system;
+}
+
+/**
+ * 按动作给默认温度:纠错/翻译/格式转换要稳定,续写/扩写可更有发挥。
+ * 仅覆盖该动作,不改用户全局默认值;未列出的回落 settings.aiTemperature。
+ */
+const ACTION_TEMPERATURE: Partial<Record<AiActionId, number>> = {
+  polish: 0.5,
+  continue: 0.8,
+  expand: 0.7,
+  shorten: 0.5,
+  tone: 0.5,
+  translate: 0.2,
+  explain: 0.4,
+  fix: 0.1,
+  summarize: 0.3,
+  outline: 0.3,
+  restructure: 0.4,
+  extractTodos: 0.2,
+  toTable: 0.2,
+  wikiSuggest: 0.1,
+  explainCode: 0.3,
+  rewriteCode: 0.2,
+  mermaidGen: 0.2,
+  mermaidFix: 0.1,
+  mathGen: 0.1,
+};
+
+export function actionTemperature(def: AiActionDef, fallback: number): number {
+  return ACTION_TEMPERATURE[def.id] ?? fallback;
 }
 
 /** 按当前编辑器上下文过滤可见动作(右键 / 更多菜单) */

@@ -6,7 +6,7 @@ use serde::Serialize;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use url::Url;
 
 const SERVICE: &str = "com.yanzhi.notes";
@@ -306,6 +306,8 @@ struct ZhipuModelItem {
 struct AnthropicResponse {
     content: Option<Vec<AnthropicContent>>,
     error: Option<ApiError>,
+    #[serde(default)]
+    stop_reason: Option<String>,
 }
 
 #[derive(serde::Deserialize)]
@@ -318,6 +320,8 @@ struct AnthropicContent {
 #[derive(serde::Deserialize)]
 struct ChatChoice {
     message: Option<ChatMsg>,
+    #[serde(default)]
+    finish_reason: Option<String>,
 }
 
 #[derive(serde::Deserialize)]
@@ -484,6 +488,7 @@ async fn post_anthropic_chat(
     let parsed: AnthropicResponse = serde_json::from_str(&text).unwrap_or(AnthropicResponse {
         content: None,
         error: None,
+        stop_reason: None,
     });
     if let Some(err) = parsed.error {
         return Err(err
@@ -508,6 +513,445 @@ async fn post_anthropic_chat(
         return Err("模型返回空内容".into());
     }
     Ok(content)
+}
+
+#[derive(Clone, Serialize)]
+struct AiStreamEvent {
+    #[serde(rename = "requestId")]
+    request_id: String,
+    /// 正文增量(空串不序列化)
+    #[serde(skip_serializing_if = "String::is_empty")]
+    delta: String,
+    /// 思考过程增量(DeepSeek reasoning_content / Anthropic thinking_delta)
+    #[serde(skip_serializing_if = "String::is_empty")]
+    reasoning: String,
+}
+
+/// 流式请求最终结果:全文 + 思考过程 + 结束原因(OpenAI length / Anthropic max_tokens 表示截断)
+#[derive(Serialize)]
+pub struct AiChatResult {
+    pub text: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reasoning: Option<String>,
+    #[serde(rename = "finishReason")]
+    pub finish_reason: Option<String>,
+}
+
+fn emit_ai_delta(app: &AppHandle, request_id: &str, delta: &str) {
+    if delta.is_empty() {
+        return;
+    }
+    let _ = app.emit(
+        "ai-stream",
+        AiStreamEvent {
+            request_id: request_id.to_string(),
+            delta: delta.to_string(),
+            reasoning: String::new(),
+        },
+    );
+}
+
+fn emit_ai_reasoning(app: &AppHandle, request_id: &str, reasoning: &str) {
+    if reasoning.is_empty() {
+        return;
+    }
+    let _ = app.emit(
+        "ai-stream",
+        AiStreamEvent {
+            request_id: request_id.to_string(),
+            delta: String::new(),
+            reasoning: reasoning.to_string(),
+        },
+    );
+}
+
+/// 从字节缓冲取出一个完整 SSE 事件(空行分隔,兼容 \n\n、\r\n\r\n、\n\r\n)
+fn take_sse_event(buf: &mut Vec<u8>) -> Option<String> {
+    let len = buf.len();
+    let mut found: Option<(usize, usize)> = None;
+    let mut i = 0;
+    while i < len {
+        if buf[i] == b'\n' {
+            if i + 1 < len && buf[i + 1] == b'\n' {
+                found = Some((i, 2));
+                break;
+            }
+            if i + 2 < len && buf[i + 1] == b'\r' && buf[i + 2] == b'\n' {
+                found = Some((i, 3));
+                break;
+            }
+        } else if buf[i] == b'\r' && i + 3 < len && &buf[i..i + 4] == b"\r\n\r\n" {
+            found = Some((i, 4));
+            break;
+        }
+        i += 1;
+    }
+    let (idx, sep) = found?;
+    let event = String::from_utf8_lossy(&buf[..idx]).to_string();
+    buf.drain(..idx + sep);
+    Some(event)
+}
+
+/// 单个 SSE 事件里的增量:正文与思考过程可能同时出现(极少),分开携带
+#[derive(Default)]
+struct StreamPiece {
+    text: String,
+    reasoning: String,
+}
+
+impl StreamPiece {
+    fn is_empty(&self) -> bool {
+        self.text.is_empty() && self.reasoning.is_empty()
+    }
+}
+
+fn non_empty_str(value: Option<&str>) -> Option<String> {
+    value
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_string())
+}
+
+/// 解析单个 SSE 事件,返回本段增量文本/思考过程并更新 finish_reason
+fn parse_sse_event(
+    event: &str,
+    anthropic: bool,
+    finish: &mut Option<String>,
+) -> Result<Option<StreamPiece>, String> {
+    let mut data_parts: Vec<String> = Vec::new();
+    for line in event.lines() {
+        if let Some(rest) = line.strip_prefix("data:") {
+            data_parts.push(rest.trim_start().to_string());
+        }
+    }
+    if data_parts.is_empty() {
+        return Ok(None);
+    }
+    let data = data_parts.join("\n");
+    let data = data.trim();
+    if data.is_empty() || data == "[DONE]" {
+        return Ok(None);
+    }
+    let value: serde_json::Value = match serde_json::from_str(data) {
+        Ok(v) => v,
+        Err(_) => return Ok(None),
+    };
+    if let Some(err) = value
+        .get("error")
+        .and_then(|e| e.get("message"))
+        .and_then(|m| m.as_str())
+    {
+        return Err(err.to_string());
+    }
+    if anthropic {
+        let kind = value.get("type").and_then(|t| t.as_str()).unwrap_or("");
+        if kind == "content_block_delta" || kind == "content_block_start" {
+            let mut piece = StreamPiece::default();
+            // Anthropic thinking 块:content_block_delta 的 delta.thinking,或 start 的 content_block.thinking
+            if let Some(thinking) = non_empty_str(value.pointer("/delta/thinking").and_then(|v| v.as_str()))
+                .or_else(|| non_empty_str(value.pointer("/content_block/thinking").and_then(|v| v.as_str())))
+            {
+                piece.reasoning = thinking;
+            }
+            if let Some(text) = non_empty_str(value.pointer("/delta/text").and_then(|v| v.as_str()))
+                .or_else(|| non_empty_str(value.pointer("/content_block/text").and_then(|v| v.as_str())))
+            {
+                piece.text = text;
+            }
+            return Ok((!piece.is_empty()).then_some(piece));
+        }
+        if kind == "message_delta" {
+            if let Some(reason) = value
+                .pointer("/delta/stop_reason")
+                .and_then(|r| r.as_str())
+            {
+                *finish = Some(reason.to_string());
+            }
+        }
+        return Ok(None);
+    }
+    let Some(choice) = value.pointer("/choices/0") else {
+        return Ok(None);
+    };
+    if let Some(reason) = choice.get("finish_reason").and_then(|r| r.as_str()) {
+        *finish = Some(reason.to_string());
+    }
+    let mut piece = StreamPiece::default();
+    // DeepSeek / Kimi / GLM 等 OpenAI 兼容推理模型:delta.reasoning_content,部分网关叫 delta.reasoning
+    if let Some(reasoning) = non_empty_str(
+        choice
+            .pointer("/delta/reasoning_content")
+            .and_then(|c| c.as_str())
+            .or_else(|| choice.pointer("/delta/reasoning").and_then(|c| c.as_str()))
+            .or_else(|| choice.pointer("/message/reasoning_content").and_then(|c| c.as_str())),
+    ) {
+        piece.reasoning = reasoning;
+    }
+    if let Some(content) = non_empty_str(
+        choice
+            .pointer("/delta/content")
+            .and_then(|c| c.as_str())
+            .or_else(|| choice.pointer("/message/content").and_then(|c| c.as_str())),
+    ) {
+        piece.text = content;
+    }
+    Ok((!piece.is_empty()).then_some(piece))
+}
+
+/// 服务端忽略 stream 返回普通 JSON 时按非流式兜底,保证功能不降级
+fn parse_non_stream_body(
+    text: &str,
+    anthropic: bool,
+    status: reqwest::StatusCode,
+) -> Result<AiChatResult, String> {
+    if anthropic {
+        let parsed: AnthropicResponse = serde_json::from_str(text).unwrap_or(AnthropicResponse {
+            content: None,
+            error: None,
+            stop_reason: None,
+        });
+        if let Some(err) = parsed.error {
+            return Err(err
+                .message
+                .unwrap_or_else(|| format!("接口错误 HTTP {status}")));
+        }
+        if !status.is_success() {
+            let snippet: String = text.chars().take(200).collect();
+            return Err(format!("HTTP {status}: {snippet}"));
+        }
+        let content = parsed
+            .content
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|part| part.kind.as_deref().unwrap_or("text") == "text")
+            .filter_map(|part| part.text)
+            .collect::<Vec<_>>()
+            .join("")
+            .trim()
+            .to_string();
+        if content.is_empty() {
+            return Err("模型返回空内容".into());
+        }
+        return Ok(AiChatResult {
+            text: content,
+            reasoning: None,
+            finish_reason: parsed.stop_reason,
+        });
+    }
+    let parsed: ChatResponse = serde_json::from_str(text).unwrap_or(ChatResponse {
+        choices: None,
+        error: None,
+    });
+    if let Some(err) = parsed.error {
+        return Err(err
+            .message
+            .unwrap_or_else(|| format!("接口错误 HTTP {status}")));
+    }
+    if !status.is_success() {
+        let snippet: String = text.chars().take(200).collect();
+        return Err(format!("HTTP {status}: {snippet}"));
+    }
+    let choice = parsed.choices.and_then(|c| c.into_iter().next());
+    let finish_reason = choice.as_ref().and_then(|c| c.finish_reason.clone());
+    let content = choice
+        .and_then(|c| c.message)
+        .and_then(|m| m.content)
+        .unwrap_or_default()
+        .trim()
+        .to_string();
+    if content.is_empty() {
+        return Err("模型返回空内容".into());
+    }
+    Ok(AiChatResult {
+        text: content,
+        reasoning: None,
+        finish_reason,
+    })
+}
+
+async fn post_chat_stream(
+    app: &AppHandle,
+    base: &str,
+    model: &str,
+    system: &str,
+    user: &str,
+    temperature: f32,
+    max_tokens: Option<u32>,
+    api_key: &str,
+    request_id: &str,
+    cancel_rx: tokio::sync::oneshot::Receiver<()>,
+) -> Result<AiChatResult, String> {
+    let anthropic = is_anthropic_base(base);
+    let url = chat_url(base);
+    let mut body = if anthropic {
+        serde_json::json!({
+            "model": model,
+            "system": system,
+            "messages": [{ "role": "user", "content": user }],
+            "temperature": temperature,
+            "max_tokens": max_tokens.unwrap_or(2048),
+            "stream": true,
+        })
+    } else {
+        serde_json::json!({
+            "model": model,
+            "messages": [
+                { "role": "system", "content": system },
+                { "role": "user", "content": user }
+            ],
+            "temperature": temperature,
+            "stream": true,
+        })
+    };
+    if let Some(mt) = max_tokens {
+        body["max_tokens"] = serde_json::json!(mt);
+    }
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(120))
+        .build()
+        .map_err(|e| format!("HTTP 客户端失败: {e}"))?;
+    let mut req = client
+        .post(&url)
+        .header("Content-Type", "application/json")
+        .json(&body);
+    if anthropic {
+        req = req.header("anthropic-version", "2023-06-01");
+        if !api_key.is_empty() {
+            req = req.bearer_auth(api_key).header("x-api-key", api_key);
+        }
+    } else if !api_key.is_empty() {
+        req = req.bearer_auth(api_key);
+    }
+
+    let send = req.send();
+    tokio::pin!(send);
+    tokio::pin!(cancel_rx);
+    let mut response = tokio::select! {
+        biased;
+        _ = &mut cancel_rx => return Err("已取消".into()),
+        res = &mut send => res.map_err(|e| {
+            if e.is_timeout() { "请求超时".into() } else { format!("网络错误: {e}") }
+        })?,
+    };
+    let status = response.status();
+    let is_event_stream = response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .map(|v| v.to_ascii_lowercase().contains("text/event-stream"))
+        .unwrap_or(false);
+    if !status.is_success() || !is_event_stream {
+        let text = response
+            .text()
+            .await
+            .map_err(|e| format!("读取响应失败: {e}"))?;
+        let result = parse_non_stream_body(&text, anthropic, status)?;
+        emit_ai_delta(app, request_id, &result.text);
+        return Ok(result);
+    }
+
+    let mut buf: Vec<u8> = Vec::new();
+    let mut full = String::new();
+    let mut full_reasoning = String::new();
+    let mut finish: Option<String> = None;
+    let handle_piece = |piece: StreamPiece,
+                            full: &mut String,
+                            full_reasoning: &mut String| {
+        if !piece.reasoning.is_empty() {
+            full_reasoning.push_str(&piece.reasoning);
+            emit_ai_reasoning(app, request_id, &piece.reasoning);
+        }
+        if !piece.text.is_empty() {
+            full.push_str(&piece.text);
+            emit_ai_delta(app, request_id, &piece.text);
+        }
+    };
+    loop {
+        tokio::select! {
+            biased;
+            _ = &mut cancel_rx => return Err("已取消".into()),
+            chunk = response.chunk() => {
+                match chunk {
+                    Ok(Some(bytes)) => {
+                        buf.extend_from_slice(&bytes);
+                        while let Some(event) = take_sse_event(&mut buf) {
+                            if let Some(piece) = parse_sse_event(&event, anthropic, &mut finish)? {
+                                handle_piece(piece, &mut full, &mut full_reasoning);
+                            }
+                        }
+                    }
+                    Ok(None) => break,
+                    Err(e) => {
+                        return Err(if e.is_timeout() {
+                            "请求超时".into()
+                        } else {
+                            format!("读取响应失败: {e}")
+                        });
+                    }
+                }
+            }
+        }
+    }
+    if !buf.is_empty() {
+        let rest = String::from_utf8_lossy(&buf).to_string();
+        if let Some(piece) = parse_sse_event(&rest, anthropic, &mut finish)? {
+            handle_piece(piece, &mut full, &mut full_reasoning);
+        }
+    }
+    let text = full.trim().to_string();
+    if text.is_empty() {
+        return Err(if full_reasoning.trim().is_empty() {
+            "模型返回空内容".into()
+        } else {
+            "模型只输出了思考内容，未给出正文（可提高最大输出 tokens）".into()
+        });
+    }
+    let reasoning = full_reasoning.trim().to_string();
+    Ok(AiChatResult {
+        text,
+        reasoning: (!reasoning.is_empty()).then_some(reasoning),
+        finish_reason: finish,
+    })
+}
+
+#[tauri::command]
+pub async fn ai_chat_stream(
+    base_url: String,
+    model: String,
+    system: String,
+    user: String,
+    temperature: f32,
+    max_tokens: Option<u32>,
+    request_id: String,
+    app: AppHandle,
+    cancels: State<'_, AiCancelMap>,
+) -> Result<AiChatResult, String> {
+    let base = normalize_base(&base_url)?;
+    let model = model.trim();
+    if model.is_empty() {
+        return Err("请填写模型名".into());
+    }
+    if system.trim().is_empty() || user.trim().is_empty() {
+        return Err("上下文为空".into());
+    }
+    let key = read_key(&app)?;
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    cancels.0.lock().unwrap().insert(request_id.clone(), tx);
+    let temp = temperature.clamp(0.0, 2.0);
+    let result = post_chat_stream(
+        &app,
+        &base,
+        model,
+        &system,
+        &user,
+        temp,
+        max_tokens,
+        &key,
+        &request_id,
+        rx,
+    )
+    .await;
+    cancels.0.lock().unwrap().remove(&request_id);
+    result
 }
 
 #[tauri::command]
@@ -668,7 +1112,7 @@ fn now_ms() -> u128 {
 
 #[cfg(test)]
 mod tests {
-    use super::{chat_url, models_url};
+    use super::{chat_url, models_url, parse_sse_event, StreamPiece};
 
     #[test]
     fn models_url_version_suffix() {
@@ -703,6 +1147,63 @@ mod tests {
             .filter_map(|m| m.slug.or(m.id))
             .collect();
         assert_eq!(ids, vec!["glm-5.4", "glm-5.3"]);
+    }
+
+    #[test]
+    fn stream_piece_separates_reasoning_and_content() {
+        let mut finish = None;
+        let piece = parse_sse_event(
+            "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"先想想\"}}]}",
+            false,
+            &mut finish,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(piece.reasoning, "先想想");
+        assert!(piece.text.is_empty());
+
+        let piece = parse_sse_event(
+            "data: {\"choices\":[{\"delta\":{\"content\":\"正文\"},\"finish_reason\":\"stop\"}]}",
+            false,
+            &mut finish,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(piece.text, "正文");
+        assert_eq!(finish.as_deref(), Some("stop"));
+    }
+
+    #[test]
+    fn stream_piece_supports_anthropic_thinking() {
+        let mut finish = None;
+        let piece = parse_sse_event(
+            "data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"推理\"}}",
+            true,
+            &mut finish,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(piece.reasoning, "推理");
+        let piece = parse_sse_event(
+            "data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"回答\"}}",
+            true,
+            &mut finish,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(piece.text, "回答");
+
+        // 兼容网关的 reasoning 字段别名
+        let piece = parse_sse_event(
+            "data: {\"choices\":[{\"delta\":{\"reasoning\":\"思路\"}}]}",
+            false,
+            &mut finish,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(piece.reasoning, "思路");
+
+        let _ = StreamPiece::default();
     }
 
     #[test]

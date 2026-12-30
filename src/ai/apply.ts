@@ -20,13 +20,19 @@ function commonBlockAt(
   return { node, from, to };
 }
 
-/** 部分选区替换时保留宿主块(标题/引用/段落)与原行内 mark。 */
+/** 部分选区替换时保留宿主块(标题/引用/段落)与原行内 mark;多块内容返回 null 走块级替换 */
 function inlineFragmentFromMarkdown(
   markdown: string,
   schema: Schema,
   inheritedMarks: readonly Mark[],
-): Fragment {
+): Fragment | null {
   const parsed = markdownToDoc(markdown.trim(), schema);
+  // 模型返回多块(拆段/列表/表格/代码块)时不能压成一段,交回块级路径保留结构
+  if (parsed.childCount !== 1) return null;
+  const only = parsed.firstChild;
+  if (only && only.type.name !== "paragraph" && !only.type.name.startsWith("heading")) {
+    return null;
+  }
   const inline: PMNode[] = [];
   const pushInline = (node: PMNode) => {
     if (node.isText) {
@@ -68,12 +74,14 @@ export function applyAiMarkdown(
       if (block) {
         const inheritedMarks = editor.state.doc.resolve(range.from).marks();
         const fragment = inlineFragmentFromMarkdown(markdown, editor.schema, inheritedMarks);
-        editor
-          .chain()
-          .focus()
-          .insertContentAt({ from: range.from, to: range.to }, fragment)
-          .run();
-        return;
+        if (fragment) {
+          editor
+            .chain()
+            .focus()
+            .insertContentAt({ from: range.from, to: range.to }, fragment)
+            .run();
+          return;
+        }
       }
     }
     editor.chain().focus().insertContentAt({ from: range.from, to: range.to }, html).run();
